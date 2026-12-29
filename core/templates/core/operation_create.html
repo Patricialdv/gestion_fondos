@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}
+{% block title %}Nueva operación{% endblock %}
+{% block nav_operaciones %}active{% endblock %}
+
+{% block content %}
+<h1>Nueva operación</h1>
+<form method="post" class="card" style="max-width: 500px;">
+    {% csrf_token %}
+    <p>
+        <label for="id_type">Tipo de operación:</label>
+        <select id="id_type" name="type"
+                onchange="window.location.href='?type=' + encodeURIComponent(this.value)">
+            <option value="remesa_efectivo" {% if selected_type == "remesa_efectivo" %}selected{% endif %}>Remesa en Efectivo</option>
+            <option value="remesa_transferencia" {% if selected_type == "remesa_transferencia" %}selected{% endif %}>Remesa por Transferencia</option>
+            <option value="recarga" {% if selected_type == "recarga" %}selected{% endif %}>Recarga Nacional</option>
+            <option value="recarga_internacional" {% if selected_type == "recarga_internacional" %}selected{% endif %}>Recarga Internacional</option>
+            <option value="pago" {% if selected_type == "pago" %}selected{% endif %}>Pago</option>
+            <option value="ingreso" {% if selected_type == "ingreso" %}selected{% endif %}>Ingreso</option>
+            <option value="compra" {% if selected_type == "compra" %}selected{% endif %}>Compra</option>
+            <option value="movimiento_interno" {% if selected_type == "movimiento_interno" %}selected{% endif %}>Movimiento Interno</option>
+        </select>
+    </p>
+    <div id="operation-fields">
+        {% include "core/_operation_fields.html" %}
+    </div>
+    <button type="submit">Guardar</button>
+</form>
+{% endblock %}

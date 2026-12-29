@@ -1,0 +1,37 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>{% block title %}Gestión de Fondos{% endblock %}</title>
+    <style>
+        body { display: flex; margin: 0; font-family: sans-serif; background: #f5f5f5; }
+        nav { width: 220px; background: #1c1f26; color: #ccc; padding: 20px; min-height: 100vh; box-sizing: border-box; }
+        nav a { display: block; color: #ccc; text-decoration: none; padding: 10px 12px; border-radius: 8px; margin-bottom: 4px; }
+        nav a.active { background: #2a2f3a; color: white; font-weight: 600; }
+        main { flex: 1; padding: 30px; }
+        .card { background: white; border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    </style>
+    <link rel="stylesheet" href="{% static 'core/css/teenvio.css' %}">
+</head>
+<body>
+    <nav>
+        <div style="margin-bottom: 20px; font-size: 12px; color: #888;">GESTIÓN DE FONDOS</div>
+        <a href="{% url 'core:dashboard' %}" class="{% block nav_dashboard %}{% endblock %}">Dashboard</a>
+        <a href="{% url 'core:operations_list' %}" class="{% block nav_operaciones %}{% endblock %}">Operaciones</a>
+        <a href="{% url 'core:client_list' %}" class="{% block nav_clientes %}{% endblock %}">Clientes</a>
+        <a href="{% url 'core:beneficiary_list' %}" class="{% block nav_beneficiarios %}{% endblock %}">Beneficiarios</a>
+        <a href="{% url 'core:worker_list' %}" class="{% block nav_trabajadores %}{% endblock %}">Trabajadores</a>
+        <a href="{% url 'core:reports' %}" class="{% block nav_reportes %}{% endblock %}">Reportes</a>
+        <a href="{% url 'core:catalogs_index' %}" class="{% block nav_configuracion %}{% endblock %}">Configuración</a>
+        <a href="{% url 'core:rate_calculator' %}" class="{% block nav_calculadora %}{% endblock %}">Calculadora</a>
+        <form method="post" action="{% url 'logout' %}" style="margin-top:24px;">
+            {% csrf_token %}
+            <button type="submit" style="width:100%;padding:10px 12px;border:1px solid #555b66;border-radius:8px;background:transparent;color:#eee;text-align:left;cursor:pointer;">Cerrar sesión</button>
+        </form>
+    </nav>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

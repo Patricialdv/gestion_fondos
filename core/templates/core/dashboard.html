@@ -1,0 +1,34 @@
+{% extends "core/base.html" %}
+{% load humanize %}
+{% block title %}Dashboard{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+
+{% block content %}
+<h1>Fondos</h1>
+<div style="display: flex; gap: 16px; flex-wrap: wrap;">
+    {% for item in fund_data %}
+    <a href="{% url 'core:fund_operations' item.fund.id %}" style="text-decoration:none; color:inherit;">
+    <div class="card" style="min-width: 220px;">
+        <div style="color: #888; font-size: 13px;">{{ item.fund.name }} ({{ item.fund.get_type_display }})</div>
+        <div style="font-size: 24px; font-weight: 600; margin-top: 6px;">{{ item.balance|intcomma }}</div>
+        <div style="color: #888; font-size: 12px;">{{ item.fund.currency.code }}</div>
+        <hr style="margin: 8px 0;">
+        <div style="font-size: 12px; color: #888;">
+            {% if item.capacity.remaining_in is not None %}
+                Falta para tope de entrada: <strong>{{ item.capacity.remaining_in|intcomma }}</strong><br>
+            {% else %}
+                Sin tope de entrada<br>
+            {% endif %}
+            {% if item.capacity.remaining_out is not None %}
+                Falta para tope de salida: <strong>{{ item.capacity.remaining_out|intcomma }}</strong>
+            {% else %}
+                Sin tope de salida
+            {% endif %}
+        </div>
+    </div>
+    </a>
+    {% empty %}
+    <p>No hay fondos creados todavía.</p>
+    {% endfor %}
+</div>
+{% endblock %}

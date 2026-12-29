@@ -1,0 +1,923 @@
+<script>
+
+        // Beneficiario: una sola casilla con la lista desplegable de los beneficiarios del cliente elegido.
+    // Si el nombre escrito no está en la lista, o el beneficiario no tiene los datos que la operación
+    // necesita, aparecen solo los campos que faltan; al guardar, esos datos se le asignan a ese beneficiario.
+    //   cfg.url: dirección que devuelve los beneficiarios del cliente
+    //   cfg.needed(): datos que necesita esta operación (puede cambiar, p. ej. tarjeta o wallet)
+    //   cfg.rows: { dato: id del renglón del formulario donde se escribe }
+    //   cfg.afterRefresh(match, shown): para ajustes propios de cada operación
+    function wireBeneficiaryCombo(cfg) {
+        var nameInput = document.getElementById("id_beneficiary_name");
+        var hiddenId = document.getElementById("id_beneficiary_id");
+        var clientId = document.getElementById("id_client_id");
+        var clientName = document.getElementById("id_client_name");
+        var optionsBox = document.getElementById("beneficiary-options");
+        var toggleButton = document.getElementById("beneficiary-toggle");
+        var infoBox = document.getElementById("beneficiary-info");
+        if (!nameInput || !hiddenId || !clientId || !optionsBox || !infoBox) return null;
+
+        var labels = {
+            phone_number: "teléfono", province: "provincia", municipality: "municipio", address: "dirección",
+            card_number: "número de tarjeta", wallet_network: "red de wallet", wallet_address: "dirección de wallet"
+        };
+        var beneficiaries = [];
+        var currentClient = clientId.value;
+        var loadToken = 0;
+        var loadError = false;
+
+        function norm(s) {
+            return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+        }
+        function findByName(text) {
+            var wanted = norm(text);
+            if (!wanted) return null;
+            for (var i = 0; i < beneficiaries.length; i++) {
+                if (norm(beneficiaries[i].label) === wanted) return beneficiaries[i];
+            }
+            return null;
+        }
+
+        function refresh() {
+            var typed = norm(nameInput.value) !== "";
+            var match = findByName(nameInput.value);
+            hiddenId.value = match ? match.id : "";
+
+            var shown = {}, missing = [];
+            cfg.needed().forEach(function (field) {
+                var show = typed && (!match || !match[field]);
+                shown[field] = show;
+                if (show) missing.push(labels[field]);
+            });
+            Object.keys(cfg.rows).forEach(function (field) {
+                var row = document.getElementById(cfg.rows[field]);
+                if (row) row.style.display = shown[field] ? "" : "none";
+            });
+
+            if (typed && !match) {
+                infoBox.textContent = "Beneficiario nuevo: completa los datos de abajo y se guardará en la lista de este cliente.";
+                infoBox.style.display = "block";
+            } else if (match && missing.length) {
+                infoBox.textContent = "A este beneficiario le falta: " + missing.join(", ") + ". Complétalo abajo y se guardará en su ficha.";
+                infoBox.style.display = "block";
+            } else {
+                infoBox.textContent = "";
+                infoBox.style.display = "none";
+            }
+            if (loadError) {
+                infoBox.textContent = (infoBox.textContent ? infoBox.textContent + " " : "") +
+                    "No se pudo cargar la lista de beneficiarios. Comprueba la conexión y vuelve a intentarlo.";
+                infoBox.style.display = "block";
+            }
+            if (cfg.afterRefresh) cfg.afterRefresh(match, shown);
+        }
+
+        function hideOptions() { optionsBox.style.display = "none"; }
+        function showOptions(all) {
+            var q = all ? "" : norm(nameInput.value);
+            optionsBox.innerHTML = "";
+            var matches = beneficiaries.filter(function (b) { return !q || norm(b.label).indexOf(q) !== -1; });
+            if (!matches.length) { hideOptions(); return; }
+            matches.forEach(function (b) {
+                var li = document.createElement("li");
+                li.textContent = b.label;
+                li.style.cssText = "padding:6px 10px; cursor:pointer;";
+                // mousedown (y no click) para que el campo no pierda el foco antes de elegir
+                li.addEventListener("mousedown", function (e) {
+                    e.preventDefault();
+                    nameInput.value = b.label;
+                    hideOptions();
+                    refresh();
+                });
+                optionsBox.appendChild(li);
+            });
+            optionsBox.style.display = "block";
+        }
+
+        function load() {
+            var token = ++loadToken;
+            loadError = false;
+            if (!currentClient) { beneficiaries = []; refresh(); return; }
+            fetch(cfg.url + "?client_id=" + encodeURIComponent(currentClient), { credentials: "same-origin" })
+                .then(function (r) {
+                    if (!r.ok) throw new Error("HTTP " + r.status);
+                    return r.json();
+                })
+                .then(function (data) {
+                    if (token !== loadToken) return;
+                    beneficiaries = Array.isArray(data.beneficiaries) ? data.beneficiaries : [];
+                    refresh();
+                    // Si el usuario abrió el campo mientras la petición estaba pendiente,
+                    // mostrar la lista al terminar de cargar, sin exigir otro clic.
+                    if (document.activeElement === nameInput) showOptions(nameInput.value.trim() === "");
+                })
+                .catch(function () {
+                    if (token !== loadToken) return;
+                    beneficiaries = [];
+                    loadError = true;
+                    refresh();
+                });
+        }
+
+        nameInput.addEventListener("input", function () { refresh(); showOptions(false); });
+        nameInput.addEventListener("focus", function () { showOptions(true); });
+        nameInput.addEventListener("click", function () { showOptions(true); });
+        nameInput.addEventListener("blur", function () { setTimeout(hideOptions, 150); });
+        nameInput.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") hideOptions();
+            if (e.key === "ArrowDown") showOptions(true);
+        });
+        if (toggleButton) {
+            toggleButton.addEventListener("mousedown", function (e) {
+                e.preventDefault();
+                if (optionsBox.style.display === "block") { hideOptions(); } else { nameInput.focus(); showOptions(true); }
+            });
+        }
+        // La selección del cliente puede actualizar el campo oculto sin modificar
+        // el texto del nombre. Escuchar el ID y la señal explícita evita perderla.
+        function clientChanged() {
+            var nextClient = String(clientId.value || "");
+            if (nextClient === String(currentClient || "")) return;
+            nameInput.value = "";
+            hiddenId.value = "";
+            currentClient = nextClient;
+            beneficiaries = [];
+            hideOptions();
+            refresh();
+            load();
+        }
+        clientId.addEventListener("change", clientChanged);
+        clientId.addEventListener("client:selected", clientChanged);
+        if (clientName) clientName.addEventListener("input", function () {
+            // Fallback for forms where the client ID is updated by another script.
+            clientChanged();
+        });
+
+        refresh();
+        load();
+        return { refresh: refresh };
+    }
+
+        function wireFundCapacity(amountId, fundId, direction, capacityData) {
+        var amountInput = document.getElementById(amountId);
+        var fundSelect = document.getElementById(fundId);
+        if (!amountInput || !fundSelect) return;
+
+        var row = document.createElement("p");
+        row.style.display = "none";
+        row.style.marginTop = "4px";
+
+        var message = document.createElement("span");
+        row.appendChild(message);
+
+        var amountRow = amountInput.closest("p");
+        if (amountRow) {
+            amountRow.after(row);
+        } else {
+            amountInput.insertAdjacentElement("afterend", row);
+        }
+
+        function update() {
+            var fundIdValue = fundSelect.value;
+            var fund = capacityData[fundIdValue];
+
+            if (!fund || !fundIdValue) {
+                row.style.display = "none";
+                amountInput.setCustomValidity("");
+                return;
+            }
+
+            var remaining = direction === "salida"
+                ? fund.remaining_out
+                : fund.remaining_in;
+
+            if (remaining === null || remaining === undefined || remaining === "") {
+                row.style.display = "none";
+                amountInput.setCustomValidity("");
+                return;
+            }
+
+            var amount = parseFloat(amountInput.value);
+            var available = parseFloat(remaining);
+
+            if (!isFinite(amount) || amount <= 0) {
+                row.style.display = "none";
+                amountInput.setCustomValidity("");
+                return;
+            }
+
+            if (amount > available) {
+                row.style.display = "block";
+                message.style.color = "#b00020";
+                message.textContent =
+                    "La cantidad supera la capacidad disponible del fondo (" +
+                    available.toLocaleString("en-US") + ").";
+                amountInput.setCustomValidity(
+                    "La cantidad supera la capacidad disponible del fondo."
+                );
+            } else {
+                row.style.display = "none";
+                message.textContent = "";
+                amountInput.setCustomValidity("");
+            }
+        }
+
+        amountInput.addEventListener("input", update);
+        amountInput.addEventListener("change", update);
+        fundSelect.addEventListener("change", update);
+
+        update();
+    }
+
+    var PROFIT_URL = "{% url 'core:profit_preview' %}";
+    // Ganancia estimada (solo lectura). La calcula el servidor con la misma fórmula con la
+    // que se guarda; aparece cuando la operación ya tiene datos suficientes.
+        // Ganancia estimada en USDT (solo lectura). La calcula el servidor con la misma fórmula con la
+    // que se guarda; aparece cuando la operación ya tiene datos suficientes y avisa si falta
+    // alguna tasa de cambio.
+    function wireProfitPreview(opType) {
+        var amountOut = document.getElementById("id_amount_out");
+        if (!amountOut) return;
+        var row = document.createElement("p");
+        row.style.display = "none";
+        row.innerHTML = "<label>Ganancia (estimada):</label> <input type='text' readonly style='background:#eee;'> <span></span>";
+        amountOut.closest("p").after(row);
+        var output = row.querySelector("input");
+        var note = row.querySelector("span");
+        var names = [
+            "fund_origin", "amount_in", "fund_destination", "currency_out", "amount_out",
+            "messaging_fund", "messaging_currency", "messaging_amount", "delivery_fund", "delivery_cost",
+            "has_messaging", "amount"
+        ];
+        
+        var timer = null, counter = 0;
+
+        function collect() {
+            var params = new URLSearchParams();
+            params.set("type", opType);
+            names.forEach(function (n) {
+                var el = document.getElementById("id_" + n);
+                if (!el) return;
+                // En la recarga nacional el monto que sale se escribe en "Monto de recarga" (id_amount)
+                if (n === "amount" && opType !== "recarga") return;
+                var key = (n === "amount") ? "amount_in" : n;
+                params.set(key, el.type === "checkbox" ? (el.checked ? "true" : "false") : el.value);
+            });
+            return params;
+        }
+
+        function refresh() {
+            var mine = ++counter;
+            fetch(PROFIT_URL + "?" + collect().toString())
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (mine !== counter) return;
+                    if (data.incomplete) { row.style.display = "none"; return; }
+                    row.style.display = "block";
+                    if (data.amount === null) {
+                        output.value = "—";
+                        note.style.color = "#b00020";
+                        note.textContent = data.note;
+                    } else {
+                        output.value = data.amount + " " + data.currency;
+                        note.style.color = "";
+                        note.textContent = "";
+                    }
+                })
+                .catch(function () { if (mine === counter) row.style.display = "none"; });
+        }
+
+        function schedule() {
+            clearTimeout(timer);
+            timer = setTimeout(refresh, 300);
+        }
+
+        names.forEach(function (n) {
+            var el = document.getElementById("id_" + n);
+            if (!el) return;
+            el.addEventListener("input", schedule);
+            el.addEventListener("change", schedule);
+        });
+        schedule();
+    }
+
+    function wireConversionPreview(amountId, currencyId, fundId, label, data) {
+        var amountInput = document.getElementById(amountId);
+        var currencySelect = document.getElementById(currencyId);
+        var fundSelect = document.getElementById(fundId);
+        if (!amountInput || !currencySelect || !fundSelect) return;
+        var funds = data.funds || {};
+        var rates = data.rates || [];
+
+        var row = document.createElement("p");
+        row.style.display = "none";
+        row.innerHTML = "<label>" + label + ":</label> <input type='text' readonly style='background:#eee;'> <span></span>";
+        amountInput.closest("p").after(row);
+        var output = row.querySelector("input");
+        var note = row.querySelector("span");
+
+        function findRate(fromId, toId, fund) {
+            if (fund && fund.rates && fund.rates[String(fromId)] !== undefined) {
+                return parseFloat(fund.rates[String(fromId)]);
+            }
+            for (var i = 0; i < rates.length; i++) {
+                if (rates[i].base === fromId && rates[i].quoted === toId) return parseFloat(rates[i].rate);
+            }
+            for (var j = 0; j < rates.length; j++) {
+                if (rates[j].base === toId && rates[j].quoted === fromId) return 1 / parseFloat(rates[j].rate);
+            }
+            return null;
+        }
+
+        function update() {
+            var fund = funds[fundSelect.value];
+            var fromId = parseInt(currencySelect.value, 10);
+            if (!fund || !fromId || fromId === fund.currency_id) {
+                row.style.display = "none";
+                return;
+            }
+            row.style.display = "block";
+            var rate = findRate(fromId, fund.currency_id, fund);
+            if (rate === null) {
+                output.value = "";
+                note.style.color = "#b00020";
+                note.textContent = "No existe una tasa entre estas monedas; la operación no se podrá guardar.";
+                return;
+            }
+            var amount = parseFloat(amountInput.value);
+            note.style.color = "";
+            note.textContent = fund.currency_code;
+            output.value = isNaN(amount) ? "" : (amount * rate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+        }
+
+        [amountInput, currencySelect, fundSelect].forEach(function (el) {
+            el.addEventListener("input", update);
+            el.addEventListener("change", update);
+        });
+        update();
+    }
+
+    // Caja de búsqueda de beneficiarios del cliente elegido.
+    // cfg: inputId, listId, hiddenId?, infoId?, newFieldsId?, searchUrl, mode,
+    //      keyOf(b), labelOf(b), describe(b), matches(b, q), onNew(text)?
+    function wireBeneficiarySearch(cfg) {
+        var input = document.getElementById(cfg.inputId);
+        var list = document.getElementById(cfg.listId);
+        var hidden = cfg.hiddenId ? document.getElementById(cfg.hiddenId) : null;
+        var info = cfg.infoId ? document.getElementById(cfg.infoId) : null;
+        var newFields = cfg.newFieldsId ? document.getElementById(cfg.newFieldsId) : null;
+        var clientId = document.getElementById("id_client_id");
+        var clientName = document.getElementById("id_client_name");
+        if (!input || !list || !clientId) return;
+        var timer = null;
+
+        // Flecha para desplegar todos los beneficiarios guardados del cliente
+        var arrow = document.createElement("button");
+        arrow.type = "button";
+        arrow.textContent = "▼";
+        arrow.title = "Ver todos los guardados";
+        arrow.style.cssText = "margin-left:4px; cursor:pointer;";
+        input.insertAdjacentElement("afterend", arrow);
+
+        function showNew(show) {
+            if (newFields) newFields.style.display = show ? "block" : "none";
+            if (show && cfg.onNew) cfg.onNew(input.value.trim());
+        }
+        function clearSelection() {
+            if (hidden) hidden.value = "";
+            if (info) { info.textContent = ""; info.style.display = "none"; }
+        }
+        function closeList() {
+            list.innerHTML = "";
+            list.style.display = "none";
+        }
+        function showMessage(text) {
+            list.innerHTML = "";
+            var li = document.createElement("li");
+            li.textContent = text;
+            li.style.cssText = "padding:4px 8px; color:#888;";
+            list.appendChild(li);
+            list.style.display = "block";
+        }
+        function choose(b) {
+            if (hidden) hidden.value = b.id;
+            input.value = cfg.keyOf(b);
+            closeList();
+            if (info) { info.textContent = cfg.describe(b); info.style.display = "block"; }
+            showNew(false);
+        }
+        function render(results) {
+            list.innerHTML = "";
+            results.forEach(function (b) {
+                var li = document.createElement("li");
+                li.textContent = cfg.labelOf(b);
+                li.style.cssText = "cursor:pointer; padding:4px 8px;";
+                li.addEventListener("mousedown", function (e) { e.preventDefault(); choose(b); });
+                list.appendChild(li);
+            });
+            list.style.display = results.length ? "block" : "none";
+        }
+        function search(isInitial) {
+            var q = input.value.trim();
+            if (!clientId.value) {
+                closeList();
+                showNew(q !== "");
+                return;
+            }
+            var url = cfg.searchUrl + "?client_id=" + encodeURIComponent(clientId.value) +
+                    "&q=" + encodeURIComponent(q) + "&mode=" + cfg.mode;
+            fetch(url).then(function (r) { return r.json(); }).then(function (data) {
+                var exact = data.results.filter(function (b) { return q !== "" && cfg.matches(b, q); });
+                if (exact.length === 1) { choose(exact[0]); return; }
+                if (isInitial) {
+                    closeList();
+                    showNew(q !== "");
+                } else {
+                    render(data.results);
+                    showNew(q !== "" && data.results.length === 0);
+                }
+            });
+        }
+        function openAll() {
+            if (!clientId.value) {
+                showMessage("Elige primero un cliente de la lista.");
+                return;
+            }
+            var url = cfg.searchUrl + "?client_id=" + encodeURIComponent(clientId.value) +
+                    "&q=&mode=" + cfg.mode + "&all=1";
+            fetch(url).then(function (r) { return r.json(); }).then(function (data) {
+                if (data.results.length) {
+                    render(data.results);
+                } else {
+                    showMessage("Este cliente aún no tiene beneficiarios guardados.");
+                }
+            });
+        }
+
+        arrow.addEventListener("mousedown", function (e) {
+            e.preventDefault();
+            if (list.style.display === "block") { closeList(); } else { openAll(); }
+        });
+        document.addEventListener("mousedown", function (e) {
+            if (e.target !== arrow && e.target !== input && !list.contains(e.target)) closeList();
+        });
+        input.addEventListener("input", function () {
+            clearSelection();
+            clearTimeout(timer);
+            timer = setTimeout(function () { search(false); }, 200);
+        });
+        input.addEventListener("focus", function () { search(false); });
+        input.addEventListener("blur", function () {
+            setTimeout(function () {
+                closeList();
+                if (!(hidden && hidden.value) && input.value.trim() !== "") showNew(true);
+            }, 150);
+        });
+        if (clientName) {
+            clientName.addEventListener("input", function () {
+                clearSelection();
+                closeList();
+                showNew(input.value.trim() !== "");
+            });
+        }
+        if (input.value.trim() !== "") search(true);
+    }
+
+        // Tasa que resulta de una Compra, con la misma regla con la que el servidor la crea o la modifica.
+       // Tasa que queda en el fondo después de una Compra: el mismo cálculo que hace el servidor
+    // (promedio ponderado: TF = (FA + CC) / (FA / TA + CP); sin tasa, la de la propia compra).
+    function wirePurchaseRatePreview(data) {
+        var amountOut = document.getElementById("id_amount_out");
+        var originSel = document.getElementById("id_fund_origin");
+        var destSel = document.getElementById("id_fund_destination");
+        var paidInput = document.getElementById("id_amount_in");
+        if (!amountOut || !originSel || !destSel || !paidInput) return;
+        var funds = data.funds || {};
+        var fundRates = data.fund_rates || {};
+
+        var row = document.createElement("p");
+        row.style.display = "none";
+        row.innerHTML = "<label>Tasa del fondo después de la compra:</label> <input type='text' readonly style='background:#eee;'> <span></span>";
+        amountOut.closest("p").after(row);
+        var output = row.querySelector("input");
+        var note = row.querySelector("span");
+
+        function fmt(n) { return n.toLocaleString("en-US", { maximumFractionDigits: 6 }); }
+
+        function update() {
+            var o = funds[originSel.value], d = funds[destSel.value];
+            var cp = parseFloat(paidInput.value), cc = parseFloat(amountOut.value);
+            if (!o || !d || !(cp > 0) || !(cc > 0) || o.currency_id === d.currency_id) {
+                row.style.display = "none";
+                return;
+            }
+            var tc = cc / cp;
+            var info = fundRates[destSel.value] || { balance: "0", rates: {} };
+            var fa = parseFloat(info.balance) || 0;
+            var taText = info.rates[String(o.currency_id)];
+            var ta = taText === undefined ? null : parseFloat(taText);
+            var tf = null, text = "";
+            if (ta === null || !(ta > 0)) {
+                tf = tc;
+                text = "El fondo no tiene tasa contra " + o.currency_code + ": queda la de esta compra.";
+            } else {
+                var ca = fa / ta, ft = fa + cc, ct = ca + cp;
+                if (ct > 0 && ft > 0) {
+                    tf = ft / ct;
+                    text = "Promedio con el saldo actual del fondo (" + fmt(fa) + " " + d.currency_code + ") y su tasa actual (" + fmt(ta) + ").";
+                } else {
+                    text = "No se puede sacar un promedio válido: al completar la compra se te pedirá elegir la tasa.";
+                }
+            }
+            row.style.display = "block";
+            output.value = tf === null ? "—" : "1 " + o.currency_code + " = " + fmt(tf) + " " + d.currency_code;
+            note.textContent = text;
+        }
+
+        [originSel, destSel, paidInput, amountOut].forEach(function (el) {
+            el.addEventListener("input", update);
+            el.addEventListener("change", update);
+        });
+        update();
+    }
+</script>
+
+{{ op_form.as_p }}
+
+{% if selected_type == "remesa_efectivo" %}
+    {% include "core/_detail_errors.html" %}
+    {% include "core/_client_fields.html" %}
+    {% include "core/_beneficiary_field.html" %}
+
+    <p id="row-province" style="display:none;">{{ detail_form.beneficiary_province.label_tag }} {{ detail_form.beneficiary_province }}</p>
+    <p id="row-municipality" style="display:none;">{{ detail_form.beneficiary_municipality.label_tag }} {{ detail_form.beneficiary_municipality }}</p>
+    <p id="row-address" style="display:none;">{{ detail_form.beneficiary_address.label_tag }} {{ detail_form.beneficiary_address }}</p>
+
+    <p>{{ detail_form.has_messaging }} {{ detail_form.has_messaging.label_tag }}</p>
+    <div id="messaging-fields" style="display:none;">
+        <p>{{ detail_form.messaging_fund.label_tag }} {{ detail_form.messaging_fund }}</p>
+        <p>{{ detail_form.messaging_currency.label_tag }} {{ detail_form.messaging_currency }}</p>
+        <p>{{ detail_form.messaging_amount.label_tag }} {{ detail_form.messaging_amount }}</p>
+        <p>{{ detail_form.delivery_fund.label_tag }} {{ detail_form.delivery_fund }}</p>
+        <p>{{ detail_form.delivery_cost.label_tag }} {{ detail_form.delivery_cost }}</p>
+        <p>{{ detail_form.delivery_cost_note.label_tag }} {{ detail_form.delivery_cost_note }}</p>
+    </div>
+
+    <p>{{ detail_form.observations.label_tag }} {{ detail_form.observations }}</p>
+
+    <script>
+        (function () {
+            var checkbox = document.getElementById("id_has_messaging");
+            var fields = document.getElementById("messaging-fields");
+            function toggle() { fields.style.display = checkbox.checked ? "block" : "none"; }
+            checkbox.addEventListener("change", toggle);
+            toggle();
+
+            var capacityData = {{ fund_capacity_data|default:"{}"|safe }};
+            wireFundCapacity("id_amount_in", "id_fund_origin", "salida", capacityData);
+            wireFundCapacity("id_amount_out", "id_fund_destination", "entrada", capacityData);
+
+            var conversionData = {{ conversion_data|default:"{}"|safe }};
+            wireConversionPreview("id_amount_out", "id_currency_out", "id_fund_destination", "Monto que entra al fondo destino", conversionData);
+            wireConversionPreview("id_messaging_amount", "id_messaging_currency", "id_messaging_fund", "Monto que entra al fondo de mensajería", conversionData);
+
+            // Los municipios que se ofrecen son los de la provincia del beneficiario
+            var provinceSelect = document.getElementById("id_beneficiary_province");
+            var municipalitySelect = document.getElementById("id_beneficiary_municipality");
+            var municipalitiesUrl = "{% url 'core:municipalities_json' %}";
+            var loadedFor = null;
+            var keepSelected = municipalitySelect.value;
+            function fillMunicipalities(provinceId) {
+                if (loadedFor === provinceId) return;
+                loadedFor = provinceId;
+                var keep = keepSelected || municipalitySelect.value;
+                keepSelected = "";
+                municipalitySelect.innerHTML = '<option value="">---------</option>';
+                if (!provinceId) return;
+                fetch(municipalitiesUrl + "?province_id=" + encodeURIComponent(provinceId))
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (loadedFor !== provinceId) return;
+                        data.municipalities.forEach(function (m) {
+                            var opt = document.createElement("option");
+                            opt.value = m.id;
+                            opt.textContent = m.name;
+                            if (String(m.id) === String(keep)) opt.selected = true;
+                            municipalitySelect.appendChild(opt);
+                        });
+                    });
+            }
+            provinceSelect.addEventListener("change", function () { fillMunicipalities(provinceSelect.value); });
+
+            wireBeneficiaryCombo({
+                url: "{% url 'core:client_beneficiaries' %}",
+                needed: function () { return ["province", "municipality", "address"]; },
+                rows: { province: "row-province", municipality: "row-municipality", address: "row-address" },
+                afterRefresh: function (match) {
+                    fillMunicipalities(match && match.province ? String(match.province) : provinceSelect.value);
+                }
+            });
+
+            wireProfitPreview("remesa_efectivo");
+        })();
+    </script>
+
+{% elif selected_type == "remesa_transferencia" %}
+    {% include "core/_detail_errors.html" %}
+    {% include "core/_client_fields.html" %}
+
+    <p>{{ detail_form.destination_type.label_tag }} {{ detail_form.destination_type }}</p>
+
+    {% include "core/_beneficiary_field.html" %}
+
+    <p id="row-card_number" style="display:none;">{{ detail_form.card_number.label_tag }} {{ detail_form.card_number }}</p>
+    <p id="row-wallet_network" style="display:none;">{{ detail_form.wallet_network.label_tag }} {{ detail_form.wallet_network }}</p>
+    <p id="row-wallet_address" style="display:none;">{{ detail_form.wallet_address.label_tag }} {{ detail_form.wallet_address }}</p>
+    <p id="row-wallet_confirmed" style="display:none;">{{ detail_form.wallet_confirmed }} {{ detail_form.wallet_confirmed.label_tag }}</p>
+
+    <p>{{ detail_form.observations.label_tag }} {{ detail_form.observations }}</p>
+
+    <script>
+        (function () {
+            var destinationSelect = document.getElementById("id_destination_type");
+            var walletConfirmedRow = document.getElementById("row-wallet_confirmed");
+
+            var capacityData = {{ fund_capacity_data|default:"{}"|safe }};
+            wireFundCapacity("id_amount_in", "id_fund_origin", "salida", capacityData);
+            wireFundCapacity("id_amount_out", "id_fund_destination", "entrada", capacityData);
+
+            var conversionData = {{ conversion_data|default:"{}"|safe }};
+            wireConversionPreview("id_amount_out", "id_currency_out", "id_fund_destination", "Monto que entra al fondo destino", conversionData);
+
+            var combo = wireBeneficiaryCombo({
+                url: "{% url 'core:client_beneficiaries' %}",
+                needed: function () {
+                    return destinationSelect.value === "wallet" ? ["wallet_network", "wallet_address"] : ["card_number"];
+                },
+                rows: { card_number: "row-card_number", wallet_network: "row-wallet_network", wallet_address: "row-wallet_address" },
+                afterRefresh: function (match, shown) {
+                    // la confirmación solo se pide si se escribe una wallet
+                    walletConfirmedRow.style.display = (shown.wallet_network || shown.wallet_address) ? "" : "none";
+                }
+            });
+            destinationSelect.addEventListener("change", function () { if (combo) combo.refresh(); });
+
+            wireProfitPreview("remesa_transferencia");
+        })();
+    </script>
+
+{% elif selected_type == "recarga" %}
+    {% include "core/_detail_errors.html" %}
+    {% include "core/_client_fields.html" %}
+    {% include "core/_beneficiary_field.html" %}
+    <p id="row-phone_number" style="display:none;">{{ detail_form.phone_number.label_tag }} {{ detail_form.phone_number }}</p>
+    <p>
+        {{ detail_form.amount.label_tag }} {{ detail_form.amount }}
+        <datalist id="recharge-amounts-list">
+            {% for ra in recharge_amounts %}
+            <option value="{{ ra.amount }}">{{ ra.amount }} CUP</option>
+            {% endfor %}
+        </datalist>
+    </p>
+    <p>{{ detail_form.promotion.label_tag }} {{ detail_form.promotion }}</p>
+    <p>{{ detail_form.bonus.label_tag }} {{ detail_form.bonus }}</p>
+    <p>{{ detail_form.operator.label_tag }} {{ detail_form.operator }}</p>
+    <p>{{ detail_form.operator_payment_amount.label_tag }} {{ detail_form.operator_payment_amount }}</p>
+    <p>{{ detail_form.operator_payment_currency.label_tag }} {{ detail_form.operator_payment_currency }}</p>
+    <p>{{ detail_form.observations.label_tag }} {{ detail_form.observations }}</p>
+
+    <p><strong>Monto total (estimado): <span id="total-amount-preview">0</span> CUP</strong></p>
+
+    <script>
+        (function () {
+            var promotionAmounts = {{ promotion_amounts|default:"{}"|safe }};
+            var bonusAmounts = {{ bonus_amounts|default:"{}"|safe }};
+            var amountInput = document.getElementById("id_amount");
+            var promotionSelect = document.getElementById("id_promotion");
+            var bonusSelect = document.getElementById("id_bonus");
+            var preview = document.getElementById("total-amount-preview");
+            function recalc() {
+                var base = parseFloat(amountInput.value) || 0;
+                var promoBonus = parseFloat(promotionAmounts[promotionSelect.value]) || 0;
+                var bonusBonus = parseFloat(bonusAmounts[bonusSelect.value]) || 0;
+                preview.textContent = (base + promoBonus + bonusBonus).toFixed(2);
+            }
+            amountInput.addEventListener("input", recalc);
+            promotionSelect.addEventListener("change", recalc);
+            bonusSelect.addEventListener("change", recalc);
+            recalc();
+
+            var capacityData = {{ fund_capacity_data|default:"{}"|safe }};
+            wireFundCapacity("id_amount", "id_fund_origin", "salida", capacityData);
+            wireFundCapacity("id_amount_out", "id_fund_destination", "entrada", capacityData);
+
+            var conversionData = {{ conversion_data|default:"{}"|safe }};
+            wireConversionPreview("id_amount_out", "id_currency_out", "id_fund_destination", "Monto que entra al fondo destino", conversionData);
+
+            wireBeneficiaryCombo({
+                url: "{% url 'core:client_beneficiaries' %}",
+                needed: function () { return ["phone_number"]; },
+                rows: { phone_number: "row-phone_number" }
+            });
+
+            wireProfitPreview("recarga");
+        })();
+    </script>
+
+{% elif selected_type == "recarga_internacional" %}
+    {% include "core/_detail_errors.html" %}
+    {% include "core/_client_fields.html" %}
+    {% include "core/_beneficiary_field.html" %}
+    <p id="row-phone_number" style="display:none;">{{ detail_form.phone_number.label_tag }} {{ detail_form.phone_number }}</p>
+    <p>{{ detail_form.promotion.label_tag }} {{ detail_form.promotion }}</p>
+    <p>{{ detail_form.observations.label_tag }} {{ detail_form.observations }}</p>
+
+    <script>
+        (function () {
+            var capacityData = {{ fund_capacity_data|default:"{}"|safe }};
+            wireFundCapacity("id_amount_in", "id_fund_origin", "salida", capacityData);
+            wireFundCapacity("id_amount_out", "id_fund_destination", "entrada", capacityData);
+
+            var conversionData = {{ conversion_data|default:"{}"|safe }};
+            wireConversionPreview("id_amount_out", "id_currency_out", "id_fund_destination", "Monto que entra al fondo destino", conversionData);
+
+            wireBeneficiaryCombo({
+                url: "{% url 'core:client_beneficiaries' %}",
+                needed: function () { return ["phone_number"]; },
+                rows: { phone_number: "row-phone_number" }
+            });
+
+            wireProfitPreview("recarga_internacional");
+        })();
+    </script>
+
+{% elif selected_type == "pago" %}
+    <p>{{ detail_form.concept.label_tag }} {{ detail_form.concept }}</p>
+    <p id="worker-select-row">{{ detail_form.worker.label_tag }} {{ detail_form.worker }}</p>
+    <p id="worker-initial-row" style="display:none;">
+        <label for="worker-initial-balance">Acumulado inicial (USDT)</label>
+        <input id="worker-initial-balance" type="text" readonly aria-readonly="true" value="">
+    </p>
+    <p>{{ detail_form.amount_usdt.label_tag }} {{ detail_form.amount_usdt }}</p>
+    <p id="worker-remaining-row" style="display:none;">
+        <label for="worker-remaining-balance">Acumulado restante después del pago (USDT)</label>
+        <input id="worker-remaining-balance" type="text" readonly aria-readonly="true" value="">
+    </p>
+    <p id="concept-other-field" style="display:none;">
+        {{ detail_form.concept_other.label_tag }} {{ detail_form.concept_other }}
+    </p>
+
+    <p>{{ detail_form.beneficiary_name.label_tag }} {{ detail_form.beneficiary_name }}</p>
+    <p>{{ detail_form.beneficiary_contact.label_tag }} {{ detail_form.beneficiary_contact }}</p>
+    <p>{{ detail_form.beneficiary_note.label_tag }} {{ detail_form.beneficiary_note }}</p>
+
+    <p>{{ detail_form.description.label_tag }} {{ detail_form.description }}</p>
+
+    <div id="destino-tarjeta-fields" style="display:none;">
+        <p>{{ detail_form.account_number.label_tag }} {{ detail_form.account_number }}</p>
+    </div>
+    <div id="destino-wallet-fields" style="display:none;">
+        <p>{{ detail_form.wallet_network.label_tag }} {{ detail_form.wallet_network }}</p>
+        <p>{{ detail_form.wallet_address.label_tag }} {{ detail_form.wallet_address }}</p>
+    </div>
+    <p>{{ detail_form.reference.label_tag }} {{ detail_form.reference }}</p>
+
+    <p>{{ detail_form.observations.label_tag }} {{ detail_form.observations }}</p>
+
+    <script>
+        (function () {
+            var conceptSelect = document.getElementById("id_concept");
+            var conceptOther = document.getElementById("concept-other-field");
+            function toggleConcept() {
+                conceptOther.style.display = conceptSelect.value === "otro" ? "block" : "none";
+            }
+            conceptSelect.addEventListener("change", toggleConcept);
+            toggleConcept();
+
+            var fundTypesData = {{ fund_types_data|default:"{}"|safe }};
+            var fundSelect = document.getElementById("id_fund_origin");
+            var tarjetaDiv = document.getElementById("destino-tarjeta-fields");
+            var walletDiv = document.getElementById("destino-wallet-fields");
+            function toggleByFundType() {
+                var type = fundTypesData[fundSelect.value];
+                tarjetaDiv.style.display = (type === "tarjeta" || type === "bolsa") ? "block" : "none";
+                walletDiv.style.display = (type === "wallet") ? "block" : "none";
+            }
+            fundSelect.addEventListener("change", toggleByFundType);
+            toggleByFundType();
+
+            var capacityData = {{ fund_capacity_data|default:"{}"|safe }};
+            wireFundCapacity("id_amount_in", "id_fund_origin", "salida", capacityData);
+
+            var workerField = document.getElementById("id_worker");
+            var usdtField = document.getElementById("id_amount_usdt");
+            var amountField = document.getElementById("id_amount_in");
+            var concept = document.getElementById("id_concept");
+            var fund = document.getElementById("id_fund_origin");
+            var initialRow = document.getElementById("worker-initial-row");
+            var remainingRow = document.getElementById("worker-remaining-row");
+            var initialOutput = document.getElementById("worker-initial-balance");
+            var remainingOutput = document.getElementById("worker-remaining-balance");
+            var workerAccumulations = {{ worker_accumulations|default:"{}"|safe }};
+            var selectedInitialBalance = null;
+
+            function formatUsdt(value) {
+                return Number(value).toFixed(8);
+            }
+            function refreshWorkerBalance() {
+                var workerId = workerField ? workerField.value : "";
+                if (!workerId || workerAccumulations[workerId] === undefined) {
+                    selectedInitialBalance = null;
+                    if (initialOutput) initialOutput.value = "";
+                    if (remainingOutput) remainingOutput.value = "";
+                    return;
+                }
+                selectedInitialBalance = parseFloat(workerAccumulations[workerId]);
+                if (!isFinite(selectedInitialBalance)) selectedInitialBalance = 0;
+                if (initialOutput) initialOutput.value = formatUsdt(selectedInitialBalance);
+                refreshRemainingBalance();
+            }
+            function refreshRemainingBalance() {
+                if (selectedInitialBalance === null || !remainingOutput) return;
+                var enteredFundAmount = amountField && amountField.value.trim() !== "";
+                var enteredUsdtAmount = usdtField && usdtField.value.trim() !== "";
+                if (enteredFundAmount && !enteredUsdtAmount) {
+                    remainingOutput.value = "No se pudo calcular";
+                    return;
+                }
+                var paymentUsdt = enteredUsdtAmount ? parseFloat(usdtField.value) : 0;
+                if (!isFinite(paymentUsdt)) {
+                    remainingOutput.value = "";
+                    return;
+                }
+                remainingOutput.value = formatUsdt(selectedInitialBalance - paymentUsdt);
+            }
+            function toggleWorkerPayment() {
+                var show = concept && concept.value === "trabajador";
+                [workerField, usdtField].forEach(function (el) {
+                    if (el && el.closest("p")) el.closest("p").style.display = show ? "" : "none";
+                });
+                if (initialRow) initialRow.style.display = show ? "" : "none";
+                if (remainingRow) remainingRow.style.display = show ? "" : "none";
+                if (show) refreshWorkerBalance();
+            }
+            function linkPaymentAmounts(source) {
+                var conversionData = {{ conversion_data|default:"{}"|safe }};
+                var info = (conversionData.funds || {})[fund ? fund.value : ""];
+                var units = info && info.usdt_units ? parseFloat(info.usdt_units) : NaN;
+                if (!isFinite(units) || units <= 0) {
+                    refreshRemainingBalance();
+                    return;
+                }
+                if (source === "fund") {
+                    var a = parseFloat(amountField.value);
+                    usdtField.value = isFinite(a) ? (a / units).toFixed(8) : "";
+                } else {
+                    var u = parseFloat(usdtField.value);
+                    amountField.value = isFinite(u) ? (u * units).toFixed(4) : "";
+                    amountField.dispatchEvent(new Event("input", {bubbles: true}));
+                }
+                refreshRemainingBalance();
+            }
+            if (concept) concept.addEventListener("change", toggleWorkerPayment);
+            if (workerField) workerField.addEventListener("change", refreshWorkerBalance);
+            if (amountField && usdtField) {
+                amountField.addEventListener("input", function () { linkPaymentAmounts("fund"); });
+                usdtField.addEventListener("input", function () { linkPaymentAmounts("usdt"); });
+                if (fund) fund.addEventListener("change", function () { if (usdtField.value) linkPaymentAmounts("usdt"); else linkPaymentAmounts("fund"); });
+            }
+            toggleWorkerPayment();
+        })();
+    </script>
+
+{% elif selected_type == "ingreso" %}
+    <script>
+        (function () {
+            var capacityData = {{ fund_capacity_data|default:"{}"|safe }};
+            wireFundCapacity("id_amount_out", "id_fund_destination", "entrada", capacityData);
+        })();
+    </script>
+
+{% elif selected_type == "movimiento_interno" %}
+    <script>
+        (function () {
+            var capacityData = {{ fund_capacity_data|default:"{}"|safe }};
+            wireFundCapacity("id_amount_in", "id_fund_origin", "salida", capacityData);
+            wireFundCapacity("id_amount_out", "id_fund_destination", "entrada", capacityData);
+        })();
+    </script>
+
+{% elif selected_type == "compra" %}
+    <script>
+        (function () {
+            var capacityData = {{ fund_capacity_data|default:"{}"|safe }};
+            wireFundCapacity("id_amount_in", "id_fund_origin", "salida", capacityData);
+            wireFundCapacity("id_amount_out", "id_fund_destination", "entrada", capacityData);
+            wirePurchaseRatePreview({{ conversion_data|default:"{}"|safe }});
+        })();
+    </script>
+
+    
+{% else %}
+    {{ detail_form.as_p }}
+{% endif %}

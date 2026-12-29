@@ -1,0 +1,7 @@
+<p>
+    {{ detail_form.beneficiary_name.label_tag }} {{ detail_form.beneficiary_name }}
+    <button type="button" id="beneficiary-toggle" title="Ver la lista de beneficiarios" style="padding:2px 8px;">▼</button>
+</p>
+{{ detail_form.beneficiary_id }}
+<ul id="beneficiary-options" style="display:none; list-style:none; margin:0 0 8px 0; padding:0; background:#fff; border:1px solid #ccc; max-height:180px; overflow:auto;"></ul>
+<p id="beneficiary-info" style="display:none; color:#555;"></p>

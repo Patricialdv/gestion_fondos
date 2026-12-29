@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% block title %}Detalles de transitividad{% endblock %}
+{% block nav_configuracion %}active{% endblock %}
+{% block content %}
+<h1>Detalles de transitividad</h1>
+<div class="card">
+<p>Los fondos y modalidades se deducen de las tasas seleccionadas; no se fijan como extremos manuales.</p>
+<h3>Cadena utilizada</h3>
+<ol>{% for step in steps %}<li>{{ step.direction }} — {{ step.scope }} — factor: {{ step.factor }}</li>{% empty %}<li>La cadena no es válida o no tiene tasas.</li>{% endfor %}</ol>
+{% if steps %}<p><b>Conversión total:</b> {{ steps.0.from_code }} → {{ final_step.to_code }}</p>{% endif %}
+</div>
+<h2>Conversiones resultantes</h2>
+<table border="1" cellpadding="8" style="border-collapse:collapse;width:100%;background:white"><thead><tr><th>Moneda de origen</th><th>Moneda de destino</th><th>Ámbito origen</th><th>Ámbito destino</th><th>Tasa resultante</th></tr></thead><tbody>
+{% for row in results %}<tr><td>{{ row.from }}</td><td>{{ row.to }}</td><td>{{ row.source_scope }}</td><td>{{ row.target_scope }}</td><td>1 {{ row.from }} = {{ row.factor }} {{ row.to }}</td></tr>{% empty %}<tr><td colspan="5">No hay conversiones resultantes.</td></tr>{% endfor %}
+</tbody></table>
+<p><a href="{% url 'core:transfer_rate_route_list' %}">Volver a transitividad</a></p>
+{% endblock %}

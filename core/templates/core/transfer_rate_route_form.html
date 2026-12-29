@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block nav_configuracion %}active{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="card" style="max-width:950px;">
+  <p>Selecciona las tasas que deseas conectar; no es necesario introducirlas en el orden de la cadena. El sistema buscará automáticamente una secuencia que utilice todas las tasas seleccionadas, pudiendo invertir individualmente cualquiera de ellas. No necesitas indicar fondos ni monedas de origen o destino: cada tasa conserva su fondo o modalidad y los extremos de la cadena se deducen automáticamente. Además de coincidir las monedas intermedias, los ámbitos de fondos y modalidades deben ser compatibles.</p>
+  <form method="post">{% csrf_token %}
+    {% if form.non_field_errors %}<div class="text-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <p>{{ form.active.label_tag }} {{ form.active }}{{ form.active.errors }}</p>
+    <h3>Tasas que se conectarán</h3>
+    <div id="route-steps">{% for field in form %}{% if field.name|slice:":5" == "step_" %}<p class="route-step">{{ field.label_tag }} {{ field }}{{ field.errors }}</p>{% endif %}{% endfor %}</div>
+    <button type="submit">Guardar transitividad</button> <a href="{% url 'core:transfer_rate_route_list' %}">Cancelar</a>
+  </form>
+</div>
+<script>(function(){const rows=Array.from(document.querySelectorAll('.route-step'));function update(){let next=true;rows.forEach((row,i)=>{const s=row.querySelector('select');row.style.display=(i===0||next)?'':'none';next=(i===0||next)&&!!s.value;});}rows.forEach(r=>r.querySelector('select').addEventListener('change',update));update();})();</script>
+{% endblock %}

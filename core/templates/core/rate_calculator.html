@@ -1,0 +1,461 @@
+{% extends "core/base.html" %}
+{% block title %}Calculadora de tasas{% endblock %}
+{% block nav_calculadora %}active{% endblock %}
+
+{% block content %}
+<style>
+    .calc-wrap { background:#fff; color:#1E3A56; border:1px solid #DCE6F0; border-radius:14px; padding:22px; box-shadow:0 2px 10px rgba(17,75,141,.07); }
+    .calc-wrap h2 { color:#114B8D; margin-bottom:6px; }
+    .calc-wrap h3 { color:#114B8D; margin-bottom:10px; }
+    .calc-wrap .sub { color:#507C9D; margin-bottom:16px; }
+    .calc-new, .calc-row { background:#F4F7FB; border:1px solid #DCE6F0; border-radius:12px; padding:16px; margin-bottom:16px; }
+    .calc-wrap input, .calc-wrap select { background:#fff; border:1px solid #C5D3E2; color:#1E3A56; padding:8px; border-radius:8px; }
+    .calc-wrap input:focus, .calc-wrap select:focus { outline:none; border-color:#0E77C0; box-shadow:0 0 0 3px rgba(14,119,192,.18); }
+    .calc-wrap input[type=number] { width:130px; text-align:center; }
+    .calc-wrap label { display:inline-flex; align-items:center; gap:6px; margin:4px 12px 4px 0; color:#507C9D; font-weight:bold; font-size:13px; }
+    .calc-wrap button { background:#60A846; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:bold; cursor:pointer; }
+    .calc-wrap button:hover { background:#4E8C38; }
+    .calc-wrap button.del { background:#B3261E; color:#fff; }
+    .calc-wrap button.del:hover { background:#8E1E18; }
+    .calc-amounts { margin-top:12px; }
+    .calc-amounts input[type=number] { font-size:18px; width:170px; }
+    .calc-info { color:#507C9D; font-size:13px; margin-top:10px; }
+    .calc-info > span { display:block; margin-right:18px; }
+    .calc-info b.tasa { color:#0E77C0; }
+    .calc-info b.gan { color:#4E8C38; }
+    .calc-wrap .errorlist { color:#B3261E; list-style:none; padding:0; margin:4px 0; }
+    .calc-wrap .msg { padding:10px 14px; border-radius:8px; margin-bottom:12px; }
+    .calc-wrap .msg.error { background:#FBE9E7; color:#8E1E18; }
+    .calc-wrap .msg.success { background:#E6F2E1; color:#2F6B1F; }
+    .calc-delete { display:inline; margin-left:8px; }
+    .calc-leg { margin-top:6px; }
+</style>
+
+<div class="calc-wrap">
+    <h2>Calculadora de tasas</h2>
+    <p class="sub">Registra la tasa entre dos monedas o entre tres (X, Y y Z). Con tres monedas escribe dos de las tres tasas (X→Y, Y→Z o X→Z): la tercera se calcula sola a partir de esas dos, sin tener en cuenta los márgenes, y empieza con margen 0 (puedes escribirle el que quieras). Si la escribes tú, se respeta lo que escribas. Cada tasa tiene su margen para gestores y para clientes: escribe el margen en % o la tasa que les corresponde y el otro se calcula solo. Escribe un monto en cualquiera de los campos de abajo y los demás se calculan.</p>
+
+    {% if messages %}
+        {% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+    {% endif %}
+
+    <form method="post" action="{% url 'core:rate_calculator' %}" class="calc-new">
+        {% csrf_token %}
+        <h3>Agregar tasa</h3>
+        {{ new_form.non_field_errors }}
+        <div>
+            <label>De (X) {{ new_form.currency_x }}</label>
+            <label>A (Y) {{ new_form.currency_y }}</label>
+            <label>Hasta (Z, opcional) {{ new_form.currency_z }}</label>
+        </div>
+
+        <div class="calc-leg"><label>1 X = {{ new_form.rate }} Y</label></div>
+        <div class="calc-leg">
+            <label>Margen gestores X→Y % {{ new_form.margin_manager }}</label>
+            <label>o tasa gestores (1 X = n Y) <input type="number" step="any" class="rate-mgr-in"></label>
+        </div>
+        <div class="calc-leg">
+            <label>Margen clientes X→Y % {{ new_form.margin_client }}</label>
+            <label>o tasa clientes (1 X = n Y) <input type="number" step="any" class="rate-cli-in"></label>
+        </div>
+
+        <div class="z-only">
+            <div class="calc-leg"><label>1 Y = {{ new_form.rate_yz }} Z</label></div>
+            <div class="calc-leg">
+                <label>Margen gestores Y→Z % {{ new_form.margin_manager_yz }}</label>
+                <label>o tasa gestores (1 Y = n Z) <input type="number" step="any" class="rate2-mgr-in"></label>
+            </div>
+            <div class="calc-leg">
+                <label>Margen clientes Y→Z % {{ new_form.margin_client_yz }}</label>
+                <label>o tasa clientes (1 Y = n Z) <input type="number" step="any" class="rate2-cli-in"></label>
+            </div>
+
+            <div class="calc-leg"><label>1 X = {{ new_form.rate_xz }} Z</label></div>
+            <div class="calc-leg">
+                <label>Margen gestores X→Z % {{ new_form.margin_manager_xz }}</label>
+                <label>o tasa gestores (1 X = n Z) <input type="number" step="any" class="rate3-mgr-in"></label>
+            </div>
+            <div class="calc-leg">
+                <label>Margen clientes X→Z % {{ new_form.margin_client_xz }}</label>
+                <label>o tasa clientes (1 X = n Z) <input type="number" step="any" class="rate3-cli-in"></label>
+            </div>
+        </div>
+
+        <div class="calc-leg"><button type="submit">Agregar</button></div>
+        {{ new_form.currency_x.errors }}{{ new_form.currency_y.errors }}{{ new_form.currency_z.errors }}
+        {{ new_form.rate.errors }}{{ new_form.rate_yz.errors }}{{ new_form.rate_xz.errors }}
+        {{ new_form.margin_manager.errors }}{{ new_form.margin_client.errors }}
+        {{ new_form.margin_manager_yz.errors }}{{ new_form.margin_client_yz.errors }}
+        {{ new_form.margin_manager_xz.errors }}{{ new_form.margin_client_xz.errors }}
+    </form>
+
+    {% for quote in quotes %}
+    <div class="calc-row">
+        <form method="post" action="{% url 'core:rate_quote_update' quote.pk %}">
+            {% csrf_token %}
+            <div>
+                <label>De (X)
+                    <select name="currency_x" class="cx">
+                        {% for c in all_currencies %}{% if c.active or c.id == quote.currency_x_id %}
+                        <option value="{{ c.id }}" data-code="{{ c.code }}" {% if c.id == quote.currency_x_id %}selected{% endif %}>{{ c.code }}</option>
+                        {% endif %}{% endfor %}
+                    </select>
+                </label>
+                <label>A (Y)
+                    <select name="currency_y" class="cy">
+                        {% for c in all_currencies %}{% if c.active or c.id == quote.currency_y_id %}
+                        <option value="{{ c.id }}" data-code="{{ c.code }}" {% if c.id == quote.currency_y_id %}selected{% endif %}>{{ c.code }}</option>
+                        {% endif %}{% endfor %}
+                    </select>
+                </label>
+                <label>Hasta (Z)
+                    <select name="currency_z" class="cz">
+                        <option value="" data-code="">— sin Z —</option>
+                        {% for c in all_currencies %}{% if c.active or c.id == quote.currency_z_id %}
+                        <option value="{{ c.id }}" data-code="{{ c.code }}" {% if c.id == quote.currency_z_id %}selected{% endif %}>{{ c.code }}</option>
+                        {% endif %}{% endfor %}
+                    </select>
+                </label>
+            </div>
+
+            <div class="calc-leg">
+                <label>1 <span class="lx"></span> = <input type="number" step="any" name="rate" class="rate" value="{% if quote.rate is not None %}{{ quote.rate|floatformat:'-6u' }}{% endif %}"> <span class="ly"></span></label>
+            </div>
+            <div class="calc-leg">
+                <label>Margen gestores X→Y % <input type="number" step="any" name="margin_manager" class="mm" value="{{ quote.margin_manager|floatformat:'-6u' }}"></label>
+                <label>o tasa gestores: 1 <span class="lx"></span> = <input type="number" step="any" class="rate-mgr-in"> <span class="ly"></span></label>
+            </div>
+            <div class="calc-leg">
+                <label>Margen clientes X→Y % <input type="number" step="any" name="margin_client" class="mc" value="{{ quote.margin_client|floatformat:'-6u' }}"></label>
+                <label>o tasa clientes: 1 <span class="lx"></span> = <input type="number" step="any" class="rate-cli-in"> <span class="ly"></span></label>
+            </div>
+
+            <div class="z-only">
+                <div class="calc-leg">
+                    <label>1 <span class="ly"></span> = <input type="number" step="any" name="rate_yz" class="rate2" value="{% if quote.rate_yz is not None %}{{ quote.rate_yz|floatformat:'-6u' }}{% endif %}"> <span class="lz"></span></label>
+                </div>
+                <div class="calc-leg">
+                    <label>Margen gestores Y→Z % <input type="number" step="any" name="margin_manager_yz" class="mm2" value="{{ quote.margin_manager_yz|floatformat:'-6u' }}"></label>
+                    <label>o tasa gestores: 1 <span class="ly"></span> = <input type="number" step="any" class="rate2-mgr-in"> <span class="lz"></span></label>
+                </div>
+                <div class="calc-leg">
+                    <label>Margen clientes Y→Z % <input type="number" step="any" name="margin_client_yz" class="mc2" value="{{ quote.margin_client_yz|floatformat:'-6u' }}"></label>
+                    <label>o tasa clientes: 1 <span class="ly"></span> = <input type="number" step="any" class="rate2-cli-in"> <span class="lz"></span></label>
+                </div>
+
+                <div class="calc-leg">
+                    <label>1 <span class="lx"></span> = <input type="number" step="any" name="rate_xz" class="rate3" value="{% if quote.rate_xz is not None %}{{ quote.rate_xz|floatformat:'-6u' }}{% endif %}"> <span class="lz"></span></label>
+                </div>
+                <div class="calc-leg">
+                    <label>Margen gestores X→Z % <input type="number" step="any" name="margin_manager_xz" class="mm3" value="{{ quote.margin_manager_xz|floatformat:'-6u' }}"></label>
+                    <label>o tasa gestores: 1 <span class="lx"></span> = <input type="number" step="any" class="rate3-mgr-in"> <span class="lz"></span></label>
+                </div>
+                <div class="calc-leg">
+                    <label>Margen clientes X→Z % <input type="number" step="any" name="margin_client_xz" class="mc3" value="{{ quote.margin_client_xz|floatformat:'-6u' }}"></label>
+                    <label>o tasa clientes: 1 <span class="lx"></span> = <input type="number" step="any" class="rate3-cli-in"> <span class="lz"></span></label>
+                </div>
+            </div>
+
+            <div class="calc-leg"><button type="submit">Guardar</button></div>
+        </form>
+        <form method="post" action="{% url 'core:rate_quote_delete' quote.pk %}" class="calc-delete" onsubmit="return confirm('¿Eliminar esta tasa?');">
+            {% csrf_token %}
+            <button type="submit" class="del">Eliminar</button>
+        </form>
+
+        <div class="calc-amounts">
+            <label><span class="lx"></span> <input type="number" step="any" class="amt-x"></label>
+            <label><span class="ly"></span> gestores <input type="number" step="any" class="amt-y-mgr"></label>
+            <label><span class="ly"></span> clientes <input type="number" step="any" class="amt-y-cli"></label>
+            <label class="z-only"><span class="lz"></span> gestores <input type="number" step="any" class="amt-z-mgr"></label>
+            <label class="z-only"><span class="lz"></span> clientes <input type="number" step="any" class="amt-z-cli"></label>
+        </div>
+
+        <div class="calc-info">
+            <span>Ganancia por 1 <span class="lx"></span>: gestores <b class="gan gain-mgr">-</b> · clientes <b class="gan gain-cli">-</b></span>
+            <span>Ganancia en este monto: gestores <b class="gan tot-mgr">-</b> · clientes <b class="gan tot-cli">-</b></span>
+        </div>
+        <div class="calc-info z-only">
+            <span>Tasa <span class="lx"></span>→<span class="ly"></span> (<span class="leg-xy-src"></span>): real <b class="tasa leg-xy-real">-</b> · gestores <b class="tasa leg-xy-mgr">-</b> · clientes <b class="tasa leg-xy-cli">-</b></span>
+            <span>Tasa <span class="ly"></span>→<span class="lz"></span> (<span class="leg-yz-src"></span>): real <b class="tasa leg-yz-real">-</b> · gestores <b class="tasa leg-yz-mgr">-</b> · clientes <b class="tasa leg-yz-cli">-</b></span>
+            <span>Tasa <span class="lx"></span>→<span class="lz"></span> (<span class="leg-xz-src"></span>): real <b class="tasa leg-xz-real">-</b> · gestores <b class="tasa leg-xz-mgr">-</b> · clientes <b class="tasa leg-xz-cli">-</b></span>
+            <span>Ganancia por 1 <span class="lx"></span> en <span class="lz"></span>: gestores <b class="gan gainz-mgr">-</b> · clientes <b class="gan gainz-cli">-</b></span>
+            <span>Ganancia en este monto, en <span class="lz"></span>: gestores <b class="gan totz-mgr">-</b> · clientes <b class="gan totz-cli">-</b></span>
+        </div>
+    </div>
+    {% empty %}
+    <p class="sub">Todavía no hay tasas registradas.</p>
+    {% endfor %}
+</div>
+
+<script>
+    (function () {
+        function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+        function fmt(n, d) { return n.toFixed(d); }
+        function tidy(n, d) { return String(parseFloat(n.toFixed(d))); }
+
+        // Calcula las tasas reales y las de gestores y clientes de las tres parejas
+        // (X→Y, Y→Z, X→Z). Con tres monedas bastan dos tasas escritas: la tercera se
+        // calcula sola a partir de esas dos, SIN tener en cuenta los márgenes, y solo si
+        // no se escribió. Después cada tasa (escrita o calculada) lleva su propio margen:
+        // tasa del grupo = tasa × (1 + margen/100). Una tasa calculada empieza con margen 0.
+        function solveCalc(s) {
+            function pos(v) { return (v !== null && v !== undefined && isFinite(v) && v > 0) ? v : null; }
+            function grp(r, m) { return r === null ? null : r * (1 + (m || 0) / 100); }
+            function mul(a, b) { return (a === null || b === null) ? null : a * b; }
+            function div(a, b) { return (a === null || b === null || b <= 0) ? null : a / b; }
+
+            var real = { xy: pos(s.rxy), yz: s.hasZ ? pos(s.ryz) : null, xz: s.hasZ ? pos(s.rxz) : null };
+            var entered = { xy: real.xy !== null, yz: real.yz !== null, xz: real.xz !== null };
+            var computed = { xy: false, yz: false, xz: false };
+
+            if (s.hasZ) {
+                var count = (entered.xy ? 1 : 0) + (entered.yz ? 1 : 0) + (entered.xz ? 1 : 0);
+                if (count === 2) {
+                    if (!entered.xz) {
+                        real.xz = mul(real.xy, real.yz); computed.xz = true;
+                    } else if (!entered.yz) {
+                        real.yz = div(real.xz, real.xy); computed.yz = true;
+                    } else {
+                        real.xy = div(real.xz, real.yz); computed.xy = true;
+                    }
+                }
+            }
+
+            var gm = { xy: grp(real.xy, s.mm1), yz: grp(real.yz, s.mm2), xz: grp(real.xz, s.mm3) };
+            var gc = { xy: grp(real.xy, s.mc1), yz: grp(real.yz, s.mc2), xz: grp(real.xz, s.mc3) };
+            return { real: real, gm: gm, gc: gc, entered: entered, computed: computed };
+        }
+
+        // src: cuál campo escribió el usuario ("x", "ym", "yc", "zm", "zc"); typed: el número escrito.
+        function solveAmounts(src, typed, R) {
+            function mul(a, b) { return (a === null || b === null) ? null : a * b; }
+            function div(a, b) { return (a === null || b === null || b <= 0) ? null : a / b; }
+            var gm = R.gm, gc = R.gc;
+            if (typed === null) return null;
+
+            var x = null;
+            if (src === "x") x = typed;
+            else if (src === "ym") x = div(typed, gm.xy);
+            else if (src === "yc") x = div(typed, gc.xy);
+            else if (src === "zm") x = div(typed, gm.xz);
+            else if (src === "zc") x = div(typed, gc.xz);
+            if (x === null) return null;
+
+            var A = { x: x, ym: mul(x, gm.xy), yc: mul(x, gc.xy), zm: mul(x, gm.xz), zc: mul(x, gc.xz) };
+            // En la moneda escrita se respeta lo escrito, y la otra moneda del mismo grupo
+            // se calcula con la tasa del par entre esas dos monedas (sin pasar por X).
+            if (src === "ym") { A.ym = typed; A.zm = mul(typed, gm.yz); }
+            if (src === "yc") { A.yc = typed; A.zc = mul(typed, gc.yz); }
+            if (src === "zm") { A.zm = typed; A.ym = div(typed, gm.yz); }
+            if (src === "zc") { A.zc = typed; A.yc = div(typed, gc.yz); }
+            return A;
+        }
+
+        // Une cada margen (%) con la tasa que le corresponde:
+        // tasa del grupo = tasa × (1 + margen/100). Al escribir uno, el otro se calcula solo.
+        // La tasa de partida es la escrita o, si se dejó vacía, la que se calcula sola.
+        function wireMarginSync(scope, onChange) {
+            var zSel = scope.querySelector("[name=currency_z]");
+            var rates = {
+                xy: scope.querySelector(".rate"),
+                yz: scope.querySelector(".rate2"),
+                xz: scope.querySelector(".rate3")
+            };
+            if (!rates.xy || !rates.yz || !rates.xz) return;
+
+            function effectiveReal() {
+                return solveCalc({
+                    hasZ: !!(zSel && zSel.value),
+                    rxy: num(rates.xy.value), ryz: num(rates.yz.value), rxz: num(rates.xz.value),
+                    mm1: 0, mc1: 0, mm2: 0, mc2: 0, mm3: 0, mc3: 0
+                }).real;
+            }
+
+            var pairs = [];
+            [
+                ["xy", ".mm", ".rate-mgr-in"], ["xy", ".mc", ".rate-cli-in"],
+                ["yz", ".mm2", ".rate2-mgr-in"], ["yz", ".mc2", ".rate2-cli-in"],
+                ["xz", ".mm3", ".rate3-mgr-in"], ["xz", ".mc3", ".rate3-cli-in"]
+            ].forEach(function (def) {
+                var margin = scope.querySelector(def[1]);
+                var groupRate = scope.querySelector(def[2]);
+                if (margin && groupRate) pairs.push({ key: def[0], margin: margin, groupRate: groupRate });
+            });
+
+            function fromMargins() {
+                var real = effectiveReal();
+                pairs.forEach(function (p) {
+                    var r = real[p.key], m = num(p.margin.value);
+                    p.groupRate.value = (r !== null && m !== null) ? tidy(r * (1 + m / 100), 6) : "";
+                });
+            }
+
+            pairs.forEach(function (p) {
+                p.margin.addEventListener("input", fromMargins);
+                p.groupRate.addEventListener("input", function () {
+                    var r = effectiveReal()[p.key], g = num(p.groupRate.value);
+                    if (r !== null && g !== null) {
+                        p.margin.value = tidy((g / r - 1) * 100, 6);
+                    }
+                    if (onChange) onChange();
+                });
+            });
+            [rates.xy, rates.yz, rates.xz, zSel].forEach(function (el) {
+                if (!el) return;
+                el.addEventListener("input", fromMargins);
+                el.addEventListener("change", fromMargins);
+            });
+            fromMargins();
+        }
+
+        document.querySelectorAll(".calc-row").forEach(function (row) {
+            ["rate", "mm", "mc", "rate2", "mm2", "mc2", "rate3", "mm3", "mc3"].forEach(function (cls) {
+                var el = row.querySelector("." + cls);
+                if (el && el.value !== "") el.value = tidy(parseFloat(el.value), 6);
+            });
+
+            var cxSel = row.querySelector(".cx");
+            var cySel = row.querySelector(".cy");
+            var czSel = row.querySelector(".cz");
+            var rate1 = row.querySelector(".rate");
+            var mm1 = row.querySelector(".mm");
+            var mc1 = row.querySelector(".mc");
+            var rate2 = row.querySelector(".rate2");
+            var mm2 = row.querySelector(".mm2");
+            var mc2 = row.querySelector(".mc2");
+            var rate3 = row.querySelector(".rate3");
+            var mm3 = row.querySelector(".mm3");
+            var mc3 = row.querySelector(".mc3");
+            var ax = row.querySelector(".amt-x");
+            var aym = row.querySelector(".amt-y-mgr");
+            var ayc = row.querySelector(".amt-y-cli");
+            var azm = row.querySelector(".amt-z-mgr");
+            var azc = row.querySelector(".amt-z-cli");
+            var last = "x";
+
+            function code(sel) {
+                var opt = sel.options[sel.selectedIndex];
+                return opt && opt.dataset.code ? opt.dataset.code : "";
+            }
+            function setText(selector, text) {
+                row.querySelectorAll(selector).forEach(function (el) { el.textContent = text; });
+            }
+            function put(el, val, isSource) {
+                if (isSource) return;
+                el.value = (val === null || !isFinite(val)) ? "" : fmt(val, 2);
+            }
+            function diff(a, b) { return (a === null || b === null) ? null : a - b; }
+
+            function recalc(source) {
+                var hasZ = czSel.value !== "";
+                if (!hasZ && (source === "zm" || source === "zc")) source = "x";
+                last = source;
+
+                row.querySelectorAll(".z-only").forEach(function (el) {
+                    el.style.display = hasZ ? "" : "none";
+                });
+
+                var ly = code(cySel), lz = code(czSel);
+                setText(".lx", code(cxSel));
+                setText(".ly", ly);
+                setText(".lz", lz);
+
+                var R = solveCalc({
+                    hasZ: hasZ,
+                    rxy: num(rate1.value), ryz: num(rate2.value), rxz: num(rate3.value),
+                    mm1: num(mm1.value) || 0, mc1: num(mc1.value) || 0,
+                    mm2: num(mm2.value) || 0, mc2: num(mc2.value) || 0,
+                    mm3: num(mm3.value) || 0, mc3: num(mc3.value) || 0
+                });
+
+                // La tasa que se calcula sola aparece en gris dentro de su casilla vacía.
+                rate1.placeholder = R.computed.xy ? "calculada: " + tidy(R.real.xy, 6) : "";
+                rate2.placeholder = R.computed.yz ? "calculada: " + tidy(R.real.yz, 6) : "";
+                rate3.placeholder = R.computed.xz ? "calculada: " + tidy(R.real.xz, 6) : "";
+
+                function legText(key, unit) {
+                    var ok = R.real[key] !== null && R.gm[key] !== null && R.gc[key] !== null;
+                    setText(".leg-" + key + "-src", R.computed[key] ? "calculada" : (R.entered[key] ? "escrita a mano" : "sin dato"));
+                    setText(".leg-" + key + "-real", ok ? tidy(R.real[key], 6) + " " + unit : "-");
+                    setText(".leg-" + key + "-mgr", ok ? tidy(R.gm[key], 6) + " " + unit : "-");
+                    setText(".leg-" + key + "-cli", ok ? tidy(R.gc[key], 6) + " " + unit : "-");
+                }
+                legText("xy", ly);
+                legText("yz", lz);
+                legText("xz", lz);
+
+                var gY = { m: diff(R.gm.xy, R.real.xy), c: diff(R.gc.xy, R.real.xy) };
+                var gZ = { m: diff(R.gm.xz, R.real.xz), c: diff(R.gc.xz, R.real.xz) };
+                setText(".gain-mgr", gY.m !== null ? fmt(gY.m, 4) + " " + ly : "-");
+                setText(".gain-cli", gY.c !== null ? fmt(gY.c, 4) + " " + ly : "-");
+                setText(".gainz-mgr", hasZ && gZ.m !== null ? fmt(gZ.m, 4) + " " + lz : "-");
+                setText(".gainz-cli", hasZ && gZ.c !== null ? fmt(gZ.c, 4) + " " + lz : "-");
+
+                var typed = null;
+                if (source === "x") typed = num(ax.value);
+                else if (source === "ym") typed = num(aym.value);
+                else if (source === "yc") typed = num(ayc.value);
+                else if (source === "zm") typed = num(azm.value);
+                else if (source === "zc") typed = num(azc.value);
+                var A = solveAmounts(source, typed, R);
+
+                if (A === null) {
+                    if (source !== "x") ax.value = "";
+                    if (source !== "ym") aym.value = "";
+                    if (source !== "yc") ayc.value = "";
+                    if (source !== "zm") azm.value = "";
+                    if (source !== "zc") azc.value = "";
+                    setText(".tot-mgr", "-");
+                    setText(".tot-cli", "-");
+                    setText(".totz-mgr", "-");
+                    setText(".totz-cli", "-");
+                    return;
+                }
+
+                put(ax, A.x, source === "x");
+                put(aym, A.ym, source === "ym");
+                put(ayc, A.yc, source === "yc");
+                if (hasZ) {
+                    put(azm, A.zm, source === "zm");
+                    put(azc, A.zc, source === "zc");
+                } else {
+                    azm.value = "";
+                    azc.value = "";
+                }
+
+                setText(".tot-mgr", gY.m !== null ? fmt(A.x * gY.m, 2) + " " + ly : "-");
+                setText(".tot-cli", gY.c !== null ? fmt(A.x * gY.c, 2) + " " + ly : "-");
+                setText(".totz-mgr", hasZ && gZ.m !== null ? fmt(A.x * gZ.m, 2) + " " + lz : "-");
+                setText(".totz-cli", hasZ && gZ.c !== null ? fmt(A.x * gZ.c, 2) + " " + lz : "-");
+            }
+
+            ax.addEventListener("input", function () { recalc("x"); });
+            aym.addEventListener("input", function () { recalc("ym"); });
+            ayc.addEventListener("input", function () { recalc("yc"); });
+            azm.addEventListener("input", function () { recalc("zm"); });
+            azc.addEventListener("input", function () { recalc("zc"); });
+            [cxSel, cySel, czSel, rate1, mm1, mc1, rate2, mm2, mc2, rate3, mm3, mc3].forEach(function (el) {
+                el.addEventListener("input", function () { recalc(last); });
+                el.addEventListener("change", function () { recalc(last); });
+            });
+
+            wireMarginSync(row, function () { recalc(last); });
+            recalc("x");
+        });
+
+        var newForm = document.querySelector(".calc-new");
+        if (newForm) {
+            wireMarginSync(newForm, null);
+            var newZ = document.getElementById("id_currency_z");
+            var toggleNewZ = function () {
+                newForm.querySelectorAll(".z-only").forEach(function (el) {
+                    el.style.display = (newZ && newZ.value) ? "" : "none";
+                });
+            };
+            if (newZ) newZ.addEventListener("change", toggleNewZ);
+            toggleNewZ();
+        }
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "core/base.html" %}
+{% load humanize %}
+{% block title %}Detalle de operación{% endblock %}
+{% block nav_operaciones %}active{% endblock %}
+
+{% block content %}
+<h1>{{ operation.operation_number }} — {{ operation.get_type_display }}</h1>
+<div class="card">
+    <p><strong>Estado:</strong> {{ operation.get_status_display }}</p>
+    <p><strong>Fecha:</strong> {{ operation.date }} {{ operation.time|default:"" }}</p>
+
+    <p><strong>Fondo origen:</strong> {{ operation.fund_origin|default:"—" }}</p>
+    <p><strong>Sale del fondo origen:</strong>
+        {% if operation.amount_in is not None %}{{ operation.amount_in|intcomma }} {{ operation.currency_in|default:"" }}{% else %}—{% endif %}
+    </p>
+
+    <p><strong>Fondo destino:</strong> {{ operation.fund_destination|default:"—" }}</p>
+    <p><strong>Monto recibido (en la moneda del pago):</strong>
+        {% if operation.amount_out is not None %}{{ operation.amount_out|intcomma }} {{ operation.currency_out|default:"" }}{% else %}—{% endif %}
+    </p>
+    {% if operation.fund_destination %}
+    <p><strong>Entra al fondo destino:</strong>
+        {% if operation.amount_out_converted is not None %}{{ operation.amount_out_converted|intcomma }}{% elif operation.amount_out is not None %}{{ operation.amount_out|intcomma }}{% else %}—{% endif %}
+        {{ operation.fund_destination.currency.code }}
+    </p>
+    {% endif %}
+
+    <p><strong>Ganancia:</strong>
+        {% if operation.profit_amount is not None %}{{ operation.profit_amount|intcomma }} {{ operation.profit_currency.code }}{% else %}—{% if operation.profit_note %} <span style="color:#b00020;">({{ operation.profit_note }})</span>{% endif %}{% endif %}
+    </p>
+
+    <p><strong>Registrado por:</strong> {{ operation.created_by|default:"—" }}</p>
+    <p><strong>Descripción:</strong> {{ operation.description|default:"—" }}</p>
+</div>
+
+{% if operation.purchase_calc %}
+{% with calc=operation.purchase_calc %}
+<div class="card" style="margin-top: 16px;">
+    <h2>Tasa seleccionada después de la compra</h2>
+    <p>
+        <strong>{{ calc.fund }}:</strong> 1 {{ calc.paid }} = {{ calc.TF }} {{ calc.got }}
+        ({% if calc.source == "promedio" %}promedio ponderado{% elif calc.source == "sin_tasa" %}el ámbito seleccionado no tenía tasa: quedó la de la compra{% elif calc.source == "tc" %}se eligió la tasa de la compra{% else %}se escribió a mano{% endif %})
+    </p>
+    <table border="1" cellpadding="6" style="border-collapse: collapse;">
+        <tr><th>Dato</th><th>Valor</th></tr>
+        <tr><td>Saldo del fondo antes de la compra (FA)</td><td style="text-align:right;">{{ calc.FA }}</td></tr>
+        <tr><td>Tasa actual del fondo (TA)</td><td style="text-align:right;">{{ calc.TA }}</td></tr>
+        <tr><td>FA ÷ TA (CA)</td><td style="text-align:right;">{{ calc.CA }}</td></tr>
+        <tr><td>Lo que entra al fondo (CC)</td><td style="text-align:right;">{{ calc.CC }}</td></tr>
+        <tr><td>Lo que se paga (CP)</td><td style="text-align:right;">{{ calc.CP }}</td></tr>
+        <tr><td>Tasa de esta compra, CC ÷ CP (TC)</td><td style="text-align:right;">{{ calc.TC }}</td></tr>
+        <tr><td>Total del fondo después de la compra (FT)</td><td style="text-align:right;">{{ calc.FT }}</td></tr>
+        <tr><td>Total pagado equivalente (CT)</td><td style="text-align:right;">{{ calc.CT }}</td></tr>
+        <tr><td><strong>Tasa final (TF)</strong></td><td style="text-align:right;"><strong>{{ calc.TF }}</strong></td></tr>
+    </table>
+</div>
+{% endwith %}
+{% endif %}
+
+{% if detail %}
+<div class="card" style="margin-top: 16px;">
+    <h2>Detalle específico</h2>
+    <dl>
+        {% for field in detail_fields %}
+        <dt>{{ field.label }}</dt>
+        <dd>{{ field.value|default:"—" }}</dd>
+        {% endfor %}
+    </dl>
+</div>
+{% endif %}
+
+<div class="card" style="margin-top: 16px;">
+    <h2>Movimientos de fondo</h2>
+    <table border="1" cellpadding="6" style="border-collapse: collapse; width:100%;">
+        <tr><th>Fondo</th><th>Dirección</th><th>Monto</th><th>Fecha</th></tr>
+        {% for m in movements %}
+        <tr><td>{{ m.fund }}</td><td>{{ m.get_direction_display }}</td><td>{{ m.amount|intcomma }}</td><td>{{ m.date }}</td></tr>
+        {% empty %}
+        <tr><td colspan="4">Sin movimientos todavía.</td></tr>
+        {% endfor %}
+    </table>
+</div>
+
+<p style="margin-top:16px;"><a href="{% url 'core:operations_list' %}">Volver al listado</a></p>
+{% endblock %}

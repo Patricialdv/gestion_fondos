@@ -1,0 +1,42 @@
+<p>{{ detail_form.client_name.label_tag }} {{ detail_form.client_name }}</p>
+{{ detail_form.client_id }}
+<div id="new-client-fields" style="display:none;">
+    <p>{{ detail_form.client_whatsapp.label_tag }} {{ detail_form.client_whatsapp }}</p>
+    <p>{{ detail_form.client_phone.label_tag }} {{ detail_form.client_phone }}</p>
+</div>
+<datalist id="existing-clients-list">
+    {% for c in existing_clients %}
+    <option value="{{ c.name }}"></option>
+    {% endfor %}
+</datalist>
+<script>
+    (function () {
+        var clientsData = {{ clients_data|default:"{}"|safe }};
+        var nameInput = document.getElementById("id_client_name");
+        var idInput = document.getElementById("id_client_id");
+        var newFields = document.getElementById("new-client-fields");
+
+        function checkMatch() {
+            var typed = nameInput.value.trim();
+            var match = clientsData[nameInput.value] || clientsData[typed];
+            var previousId = idInput.value;
+            if (match) {
+                idInput.value = String(match.id);
+                newFields.style.display = "none";
+            } else {
+                idInput.value = "";
+                newFields.style.display = typed ? "block" : "none";
+            }
+            // Notify dependent widgets whenever the resolved client ID changes.
+            if (previousId !== idInput.value) {
+                idInput.dispatchEvent(new Event("change", { bubbles: true }));
+                idInput.dispatchEvent(new CustomEvent("client:selected", {
+                    bubbles: true,
+                    detail: { clientId: idInput.value }
+                }));
+            }
+        }
+        nameInput.addEventListener("input", checkMatch);
+        checkMatch();
+    })();
+</script>

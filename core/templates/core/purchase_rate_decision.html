@@ -1,0 +1,45 @@
+{% extends "core/base.html" %}
+{% block title %}Tasa de la compra{% endblock %}
+{% block nav_operaciones %}active{% endblock %}
+
+{% block content %}
+{% if messages %}
+<div style="margin-bottom:12px;">
+    {% for m in messages %}
+    <div style="padding:10px 14px; border-radius:8px; margin-bottom:8px; background:{% if m.tags == 'warning' %}#fff3cd{% elif m.tags == 'success' %}#d1e7dd{% else %}#f8d7da{% endif %};">{{ m }}</div>
+    {% endfor %}
+</div>
+{% endif %}
+<h1>Elige la tasa de la compra {{ operation.operation_number }}</h1>
+<div class="card" style="max-width: 680px;">
+    <p><strong>No se pudo calcular la tasa promedio del fondo "{{ fund.name }}".</strong></p>
+    <p>{{ reason }}</p>
+
+    <table border="1" cellpadding="6" style="border-collapse: collapse; margin-bottom: 16px;">
+        <tr><th>Dato</th><th>Valor</th></tr>
+        {% for label, value in rows %}
+        <tr><td>{{ label }}</td><td style="text-align:right;">{{ value }}</td></tr>
+        {% endfor %}
+    </table>
+
+    <form method="post">
+        {% csrf_token %}
+        {% if error %}<p style="color:#b00020;">{{ error }}</p>{% endif %}
+        <p>
+            <label>
+                <input type="radio" name="choice" value="tc" {% if request.POST.choice == "tc" %}checked{% endif %}>
+                Usar la tasa de esta compra: 1 {{ paid }} = {{ tc }} {{ got }}
+            </label>
+        </p>
+        <p>
+            <label>
+                <input type="radio" name="choice" value="manual" {% if request.POST.choice == "manual" %}checked{% endif %}>
+                Escribir una tasa: 1 {{ paid }} =
+                <input type="number" step="any" name="manual_rate" value="{{ manual_rate }}" style="width:140px;"> {{ got }}
+            </label>
+        </p>
+        <button type="submit">Completar la compra</button>
+        <a href="{% url 'core:operations_list' %}" style="margin-left:12px;">Dejarla pendiente</a>
+    </form>
+</div>
+{% endblock %}

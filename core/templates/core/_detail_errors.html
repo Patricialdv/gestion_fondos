@@ -1,0 +1,6 @@
+{% if detail_form.errors %}
+<ul class="errorlist" style="color:#b00020; margin:0 0 12px 0; padding-left:18px;">
+    {% for field in detail_form %}{% for error in field.errors %}<li>{{ error }}</li>{% endfor %}{% endfor %}
+    {% for error in detail_form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+</ul>
+{% endif %}

@@ -1,0 +1,313 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Reportes{% endblock %}
+{% block nav_reportes %}active{% endblock %}
+
+{% block content %}
+<h1>Reportes</h1>
+<p style="color:#666;">Solo cuentan las operaciones en estado "Completada". Los montos no se suman entre monedas distintas: cada fondo se muestra en su propia moneda. La ganancia siempre va en USDT.</p>
+
+<div class="card" style="margin-bottom:16px;">
+    <h2>Operaciones por mes</h2>
+    <canvas id="chart-operations" height="100"></canvas>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+    <h2>Mensajería por mes</h2>
+    <canvas id="chart-messaging" height="100"></canvas>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+    <h2>Provincias con mayor movimiento</h2>
+    <table border="1" cellpadding="8" style="border-collapse: collapse; width: 100%; background: white;">
+        <tr><th>Provincia</th><th>Operaciones</th></tr>
+        {% for row in provinces_stats %}
+        <tr><td>{{ row.province }}</td><td>{{ row.count }}</td></tr>
+        {% empty %}
+        <tr><td colspan="2">Sin datos todavía.</td></tr>
+        {% endfor %}
+    </table>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+    <h2>Entra, sale y ganancia por fondo</h2>
+    <p style="color:#666;">Total de todas las operaciones completadas. Entra, sale y ganancia se muestran en USDT. Entra y sale incluyen el cobro de mensajería y el costo de entrega, convertidos con la tasa del fondo (o la tasa general de su moneda). El filtro permite seleccionar la moneda original de los fondos.</p>
+    <p>
+        <label for="fund-currency-filter">Moneda del fondo:</label>
+        <select id="fund-currency-filter"><option value="">Todas</option></select>
+        <span style="margin-left:16px;">
+            <span style="color:#4ade80;">■</span> Entra &nbsp;
+            <span style="color:#f87171;">■</span> Sale &nbsp;
+            <span style="color:#38bdf8;">■</span> Ganancia (USDT)
+        </span>
+    </p>
+    <canvas id="chart-fund-totals" height="110"></canvas>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+    <h2>Ganancia por fondo, por mes (USDT)</h2>
+    <p style="color:#666;">Cada fondo recibe la ganancia de las operaciones cuyo pago cobra.</p>
+    <canvas id="chart-profit-fund" height="100"></canvas>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+    <h2>Ganancia por tipo de operación, por mes (USDT)</h2>
+    <canvas id="chart-profit-type" height="100"></canvas>
+</div>
+
+<div class="card">
+    <h2>Entra y sale por fondo, por mes</h2>
+    <canvas id="chart-funds" height="120"></canvas>
+</div>
+
+<script>
+    var operationsByMonth = {{ operations_by_month_json|safe }};
+    var messagingByMonth = {{ messaging_by_month_json|safe }};
+    var fundMonthly = {{ fund_monthly_json|safe }};
+    var fundTotals = {{ fund_totals_json|safe }};
+    var profitByFund = {{ profit_by_fund_json|safe }};
+    var profitByType = {{ profit_by_type_json|safe }};
+    var totalsChart = null;
+
+        // Colores corporativos de TEenvío para las series de las gráficas
+    var PALETTE = ["#114B8D", "#60A846", "#0E77C0", "#92BB80", "#507C9D", "#0B3B6E", "#4E8C38", "#7FB2DA"];
+    var COLOR_IN = "#4ade80";      // entra
+    var COLOR_OUT = "#f87171";     // sale
+    var COLOR_PROFIT = "#38bdf8";  // ganancia
+
+    function makeChart(canvas, config) {
+        (config.data.datasets || []).forEach(function (ds, i) {
+            if (!ds.backgroundColor) ds.backgroundColor = PALETTE[i % PALETTE.length];
+        });
+        return new Chart(canvas, config);
+    }
+
+    function unique(list) {
+        return list.filter(function (v, i) { return list.indexOf(v) === i; });
+    }
+
+    function showEmpty(id, text) {
+        var canvas = document.getElementById(id);
+        if (!canvas) return;
+        var p = document.createElement("p");
+        p.style.color = "#666";
+        p.textContent = text;
+        canvas.replaceWith(p);
+    }
+
+    function formatAmount(n) {
+        return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+    }
+
+    // Una barra por cada "fondo · entra", "fondo · sale" y "fondo · ganancia".
+    function drawFundTotals() {
+        var canvas = document.getElementById("chart-fund-totals");
+        var select = document.getElementById("fund-currency-filter");
+        if (!canvas) return;
+        var wanted = select ? select.value : "";
+        var rows = fundTotals.filter(function (r) { return !wanted || r.currency === wanted; });
+
+        var labels = [], data = [], colors = [], units = [];
+        rows.forEach(function (r) {
+            var base = r.fund + " (" + r.currency + ")";
+            labels.push(base + " · entra");    data.push(r.entra);  colors.push("#60A846"); units.push(r.currency);
+            labels.push(base + " · sale");     data.push(r.sale);   colors.push("#507C9D"); units.push(r.currency);
+            labels.push(base + " · ganancia"); data.push(r.profit); colors.push("#114B8D"); units.push("USDT");
+        });
+
+        if (totalsChart) totalsChart.destroy();
+        totalsChart = new Chart(canvas, {
+            type: "bar",
+            data: { labels: labels, datasets: [{ label: "Monto", data: data, backgroundColor: colors }] },
+            options: {
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) { return formatAmount(ctx.parsed.y) + " " + units[ctx.dataIndex]; }
+                        }
+                    }
+                },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+
+    // Ganancia en USDT por mes, apilada por la categoría que se indique (fondo o tipo de operación).
+    function drawProfitStacked(canvasId, rows, field, emptyText) {
+        if (!rows.length) {
+            showEmpty(canvasId, emptyText);
+            return;
+        }
+        var months = unique(rows.map(function (r) { return r.month; })).sort();
+        var groups = unique(rows.map(function (r) { return r[field]; }));
+        makeChart(document.getElementById(canvasId), {
+            type: "bar",
+            data: {
+                labels: months,
+                datasets: groups.map(function (g) {
+                    return {
+                        label: g,
+                        data: months.map(function (m) {
+                            var total = 0;
+                            rows.forEach(function (r) {
+                                if (r.month === m && r[field] === g) total += r.profit;
+                            });
+                            return total;
+                        })
+                    };
+                })
+            },
+            options: {
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) { return ctx.dataset.label + ": " + formatAmount(ctx.parsed.y) + " USDT"; }
+                        }
+                    }
+                },
+                scales: {
+                    x: { stacked: true },
+                    y: { stacked: true, title: { display: true, text: "USDT" } }
+                }
+            }
+        });
+    }
+
+    function drawCharts() {
+
+        Chart.defaults.font.family = '"Segoe UI", system-ui, -apple-system, Arial, sans-serif';
+        Chart.defaults.color = "#507C9D";
+        Chart.defaults.borderColor = "#E4ECF4";
+
+        // 1) Operaciones por mes, apiladas por tipo
+        if (!operationsByMonth.length) {
+            showEmpty("chart-operations", "Todavía no hay operaciones completadas.");
+        } else {
+            var months1 = unique(operationsByMonth.map(function (r) { return r.month; })).sort();
+            var types = unique(operationsByMonth.map(function (r) { return r.type; }));
+            makeChart(document.getElementById("chart-operations"), {
+                type: "bar",
+                data: {
+                    labels: months1,
+                    datasets: types.map(function (t) {
+                        return {
+                            label: t,
+                            data: months1.map(function (m) {
+                                var total = 0;
+                                operationsByMonth.forEach(function (r) {
+                                    if (r.month === m && r.type === t) total += r.count;
+                                });
+                                return total;
+                            })
+                        };
+                    })
+                },
+                options: {
+                    scales: {
+                        x: { stacked: true },
+                        y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+                    }
+                }
+            });
+        }
+
+        // 2) Mensajería por mes, una serie por moneda
+        if (!messagingByMonth.length) {
+            showEmpty("chart-messaging", "Todavía no hay remesas con mensajería completadas.");
+        } else {
+            var months2 = unique(messagingByMonth.map(function (r) { return r.month; })).sort();
+            var currencies = unique(messagingByMonth.map(function (r) { return r.currency; }));
+            makeChart(document.getElementById("chart-messaging"), {
+                type: "bar",
+                data: {
+                    labels: months2,
+                    datasets: currencies.map(function (c) {
+                        return {
+                            label: "Mensajería (" + c + ")",
+                            data: months2.map(function (m) {
+                                var total = 0;
+                                messagingByMonth.forEach(function (r) {
+                                    if (r.month === m && r.currency === c) total += r.total;
+                                });
+                                return total;
+                            })
+                        };
+                    })
+                },
+                options: { scales: { y: { beginAtZero: true } } }
+            });
+        }
+
+        // 3) Entra, sale y ganancia por fondo (total)
+        if (!fundTotals.length) {
+            showEmpty("chart-fund-totals", "Todavía no hay fondos con movimientos.");
+        } else {
+            var select = document.getElementById("fund-currency-filter");
+            unique(fundTotals.map(function (r) { return r.currency; })).sort().forEach(function (c) {
+                var opt = document.createElement("option");
+                opt.value = c;
+                opt.textContent = c;
+                select.appendChild(opt);
+            });
+            select.addEventListener("change", drawFundTotals);
+            drawFundTotals();
+        }
+
+        // 4) Ganancia por fondo, por mes, y 5) ganancia por tipo de operación, por mes
+        var noProfit = "Todavía no hay ganancias calculadas en operaciones completadas.";
+        drawProfitStacked("chart-profit-fund", profitByFund, "fund", noProfit);
+        drawProfitStacked("chart-profit-type", profitByType, "type", noProfit);
+
+        // 6) Entra y sale por fondo y mes
+        if (!fundMonthly.length) {
+            showEmpty("chart-funds", "Todavía no hay movimientos de fondos en operaciones completadas.");
+        } else {
+            var months3 = unique(fundMonthly.map(function (r) { return r.month; })).sort();
+            var funds = unique(fundMonthly.map(function (r) { return r.fund; }));
+            var datasets = [];
+            funds.forEach(function (f) {
+                ["entra", "sale"].forEach(function (dir) {
+                    datasets.push({
+                        label: f + (dir === "entra" ? " · entra" : " · sale"),
+                        data: months3.map(function (m) {
+                            var row = fundMonthly.find(function (r) { return r.fund === f && r.month === m; });
+                            return row ? row[dir] : 0;
+                        })
+                    });
+                });
+            });
+            makeChart(document.getElementById("chart-funds"), {
+                type: "bar",
+                data: { labels: months3, datasets: datasets },
+                options: { scales: { y: { beginAtZero: true } } }
+            });
+        }
+    }
+
+    // Busca la librería primero en el proyecto y, si no está, en internet.
+    function loadChartLibrary(done) {
+        var local = document.createElement("script");
+        local.src = "{% static 'core/js/chart.umd.js' %}";
+        local.onload = function () { done(true); };
+        local.onerror = function () {
+            var cdn = document.createElement("script");
+            cdn.src = "https://cdn.jsdelivr.net/npm/chart.js@4";
+            cdn.onload = function () { done(true); };
+            cdn.onerror = function () { done(false); };
+            document.head.appendChild(cdn);
+        };
+        document.head.appendChild(local);
+    }
+
+    loadChartLibrary(function (ok) {
+        if (ok && typeof Chart !== "undefined") {
+            drawCharts();
+        } else {
+            ["chart-operations", "chart-messaging", "chart-fund-totals", "chart-profit-fund", "chart-profit-type", "chart-funds"].forEach(function (id) {
+                showEmpty(id, "No se pudo cargar la librería de gráficas (¿sin internet?).");
+            });
+        }
+    });
+</script>
+{% endblock %}

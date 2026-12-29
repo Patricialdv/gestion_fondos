@@ -1,0 +1,108 @@
+{% extends "core/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block nav_configuracion %}active{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<form method="post" class="card" style="max-width: 500px;">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Guardar</button>
+</form>
+
+
+{% if title == "Nueva tasa de cambio" or title == "Editar tasa de cambio" %}
+<script>
+(function () {
+    function configureEndpoint(currencyId, fundId, typeId) {
+        var currency = document.getElementById(currencyId);
+        var fund = document.getElementById(fundId);
+        var fundType = document.getElementById(typeId);
+        if (!currency || !fund || !fundType) return;
+
+        function update(changed) {
+            if (changed === fund && fund.value) {
+                // Un fondo excluye moneda y modalidad. La moneda no se muestra:
+                // el servidor la obtiene del fondo al validar el formulario.
+                currency.value = "";
+                fundType.value = "";
+            } else if ((changed === currency || changed === fundType) && changed.value) {
+                // Una moneda o modalidad excluye el fondo específico.
+                fund.value = "";
+            }
+
+            var hasFund = !!fund.value;
+            if (hasFund) {
+                currency.value = "";
+                fundType.value = "";
+            }
+
+            currency.disabled = hasFund;
+            fundType.disabled = hasFund;
+            fund.disabled = !hasFund && !!(currency.value || fundType.value);
+
+            [currency, fund, fundType].forEach(function (field) {
+                field.style.cursor = field.disabled ? "not-allowed" : "";
+            });
+        }
+
+        [currency, fund, fundType].forEach(function (field) {
+            field.addEventListener("change", function () { update(field); });
+        });
+
+        // En edición se limpia visualmente la moneda del fondo seleccionado.
+        // TransferRateForm.clean() la recupera desde el fondo en el servidor.
+        update(null);
+    }
+
+    configureEndpoint("id_base_currency", "id_base_fund", "id_base_fund_type");
+    configureEndpoint("id_quoted_currency", "id_fund", "id_fund_type");
+})();
+</script>
+{% endif %}
+
+{% if is_fund_form %}
+<script>
+    (function () {
+        var typeSelect = document.getElementById("id_type");
+        var cardRow = document.getElementById("id_current_card_number").closest("p");
+        function toggleCard() {
+            var hide = typeSelect.value === "efectivo" || typeSelect.value === "saldo_movil";
+            cardRow.style.display = hide ? "none" : "block";
+        }
+        typeSelect.addEventListener("change", toggleCard);
+        toggleCard();
+    })();
+</script>
+{% endif %}
+
+{% if form.province and form.municipality %}
+<script>
+    (function () {
+        var province = document.getElementById("id_province");
+        var municipality = document.getElementById("id_municipality");
+        if (!province || !municipality) return;
+
+        province.addEventListener("change", function () {
+            municipality.innerHTML = "";
+            var empty = document.createElement("option");
+            empty.value = "";
+            empty.textContent = "---------";
+            municipality.appendChild(empty);
+            if (!province.value) return;
+
+            fetch("{% url 'core:municipalities_json' %}?province_id=" + encodeURIComponent(province.value))
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    data.municipalities.forEach(function (m) {
+                        var opt = document.createElement("option");
+                        opt.value = m.id;
+                        opt.textContent = m.name;
+                        municipality.appendChild(opt);
+                    });
+                });
+        });
+    })();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block nav_clientes %}{% if active_nav == "clientes" %}active{% endif %}{% endblock %}
+{% block nav_beneficiarios %}{% if active_nav == "beneficiarios" %}active{% endif %}{% endblock %}
+{% block nav_trabajadores %}{% if active_nav == "trabajadores" %}active{% endif %}{% endblock %}
+{% block nav_configuracion %}{% if not active_nav %}active{% endif %}{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<p><a href="{% url create_url_name %}">+ Nuevo</a></p>
+<table border="1" cellpadding="8" style="border-collapse: collapse; width: 100%; background: white;">
+    <tr>
+        {% for header in headers %}<th>{{ header }}</th>{% endfor %}
+        <th>Acciones</th>
+    </tr>
+    {% for row in rows %}
+    <tr>
+        {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
+        <td>
+            {% if detail_url_name %}<a href="{% url detail_url_name row.obj.pk %}">Ver detalles</a>{% endif %}
+            <a href="{% url update_url_name row.obj.pk %}">Editar</a>
+            <a href="{% url delete_url_name row.obj.pk %}">Eliminar</a>
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="{{ headers|length|add:1 }}">No hay elementos todavía.</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block title %}Editar operación{% endblock %}
+{% block nav_operaciones %}active{% endblock %}
+
+{% block content %}
+<h1>Editar operación {{ operation.operation_number }}</h1>
+<form method="post" class="card" style="max-width: 500px;">
+    {% csrf_token %}
+    <input type="hidden" name="type" value="{{ selected_type }}">
+    {% include "core/_operation_fields.html" %}
+    <button type="submit">Guardar cambios</button>
+</form>
+<script src="https://unpkg.com/htmx.org@1.9.10"></script>
+{% endblock %}

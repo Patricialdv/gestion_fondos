@@ -1,0 +1,184 @@
+{% extends "core/base.html" %}
+{% load humanize %}
+
+{% block title %}Operaciones{% endblock %}
+{% block nav_operaciones %}active{% endblock %}
+
+{% block content %}
+{% if messages %}
+<div style="margin-bottom:12px;">
+    {% for m in messages %}
+    <div style="padding:10px 14px; border-radius:8px; margin-bottom:8px; background:{% if m.tags == 'warning' %}#fff3cd{% elif m.tags == 'success' %}#d1e7dd{% else %}#f8d7da{% endif %};">
+        {{ m }}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<h1>{% if fund %}Operaciones de: {{ fund.name }}{% else %}Operaciones{% endif %}</h1>
+
+<p>
+    <a href="{% url 'core:operation_create' %}">+ Nueva operación</a>
+</p>
+
+<form method="get" class="card" style="margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: end;">
+    <input type="hidden" name="sort" value="{{ current_sort }}">
+
+    <div>
+        <label>Fecha desde</label><br>
+        <input type="date" name="date_from" value="{{ filters.date_from }}">
+    </div>
+
+    <div>
+        <label>Fecha hasta</label><br>
+        <input type="date" name="date_to" value="{{ filters.date_to }}">
+    </div>
+
+    <div>
+        <label>Tipo</label><br>
+        <select name="type">
+            <option value="">Todos</option>
+            {% for value, label in type_choices %}
+            <option value="{{ value }}" {% if filters.type == value %}selected{% endif %}>
+                {{ label }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div>
+        <label>Estado</label><br>
+        <select name="status">
+            <option value="">Todos</option>
+            {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>
+                {{ label }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div>
+        <label>Origen</label><br>
+        <select name="fund_origin">
+            <option value="">Todos</option>
+            {% for fund in funds %}
+            <option value="{{ fund.id }}" {% if filters.fund_origin == fund.id|stringformat:"s" %}selected{% endif %}>
+                {{ fund.name }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div>
+        <label>Destino</label><br>
+        <select name="fund_destination">
+            <option value="">Todos</option>
+            {% for fund in funds %}
+            <option value="{{ fund.id }}" {% if filters.fund_destination == fund.id|stringformat:"s" %}selected{% endif %}>
+                {{ fund.name }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div>
+        <label>Sale (mín-máx)</label><br>
+        <input type="number" step="0.01" name="amount_in_min" value="{{ filters.amount_in_min }}" style="width:80px;">
+        <input type="number" step="0.01" name="amount_in_max" value="{{ filters.amount_in_max }}" style="width:80px;">
+    </div>
+
+    <div>
+        <label>Entra (mín-máx)</label><br>
+        <input type="number" step="0.01" name="amount_out_min" value="{{ filters.amount_out_min }}" style="width:80px;">
+        <input type="number" step="0.01" name="amount_out_max" value="{{ filters.amount_out_max }}" style="width:80px;">
+    </div>
+
+    <div>
+        <label>Ganancia (mín-máx)</label><br>
+        <input type="number" step="0.01" name="profit_min" value="{{ filters.profit_min }}" style="width:80px;">
+        <input type="number" step="0.01" name="profit_max" value="{{ filters.profit_max }}" style="width:80px;">
+    </div>
+
+    <div>
+        <button type="submit">Filtrar</button>
+        <a href="{% url 'core:operations_list' %}">Limpiar</a>
+    </div>
+</form>
+
+<table border="1" cellpadding="8" style="border-collapse: collapse; width: 100%; background: white;">
+    <tr>
+        {% for link in sort_links %}
+        <th>
+            <a href="?{{ link.query }}">{{ link.label }}{{ link.arrow }}</a>
+        </th>
+        {% endfor %}
+        <th>Pago al operador</th>
+        <th>Acciones</th>
+    </tr>
+
+    {% for op in operations %}
+    <tr>
+        <td>{{ op.date }}</td>
+        <td>{{ op.get_type_display }}</td>
+        <td>{{ op.get_status_display }}</td>
+        <td>{{ op.fund_origin|default:"—" }}</td>
+        <td>{{ op.fund_destination|default:"—" }}</td>
+
+        <td>
+            {% if op.amount_in %}
+                {{ op.amount_in|intcomma }}
+            {% else %}
+                —
+            {% endif %}
+        </td>
+
+        <td>
+            {% if op.amount_entering %}
+                {{ op.amount_entering|intcomma }}
+            {% else %}
+                —
+            {% endif %}
+        </td>
+
+        <td>
+            {% if op.profit_amount is not None %}
+                {{ op.profit_amount|intcomma }} {{ op.profit_currency.code }}
+            {% else %}
+                <span title="{{ op.profit_note }}">—</span>
+            {% endif %}
+        </td>
+
+        <td>
+            {% if op.topup.operator_payment_amount %}
+                {{ op.topup.operator.name }}: {{ op.topup.operator_payment_amount|intcomma }} {{ op.topup.operator_payment_currency.code }}
+                ({{ op.topup.operator_payment_usdt|default:"—" }} USDT)
+            {% else %}
+                —
+            {% endif %}
+        </td>
+
+        <td>
+            <a href="{% url 'core:operation_detail' op.pk %}">Ver</a>
+            <a href="{% url 'core:operation_edit' op.pk %}">Editar</a>
+
+            <form method="post" action="{% url 'core:operation_update_status' op.pk %}" style="display:flex; gap:4px; margin-top:4px;">
+                {% csrf_token %}
+                <select name="status">
+                    {% for value, label in status_choices %}
+                    <option value="{{ value }}" {% if op.status == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <button type="submit">Cambiar</button>
+            </form>
+        </td>
+    </tr>
+    {% empty %}
+    <tr>
+        <td colspan="10">No hay operaciones con estos filtros.</td>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}

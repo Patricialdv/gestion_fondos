@@ -1,0 +1,7 @@
+<label for="id_beneficiary_municipality">Municipio:</label>
+<select name="beneficiary_municipality" id="id_beneficiary_municipality">
+    <option value="">---------</option>
+    {% for m in municipalities %}
+    <option value="{{ m.id }}">{{ m.name }}</option>
+    {% endfor %}
+</select>

@@ -1,0 +1,17 @@
+{% extends "core/base.html" %}
+{% block title %}Configuración{% endblock %}
+{% block nav_configuracion %}active{% endblock %}
+
+{% block content %}
+<h1>Configuración</h1>
+<ul>
+    <li><a href="{% url 'core:currency_list' %}">Monedas</a></li>
+    <li><a href="{% url 'core:fund_list' %}">Fondos</a></li>
+    <li><a href="{% url 'core:recharge_amount_list' %}">Montos predefinidos</a></li>
+    <li><a href="{% url 'core:promotion_list' %}">Promociones / Bonos</a></li>
+    <li><a href="{% url 'core:transfer_rate_list' %}">Tasas de cambio</a></li>
+    <li><a href="{% url 'core:transfer_rate_route_list' %}">Transitividad entre tasas</a></li>
+    <li><a href="{% url 'core:province_list' %}">Provincias</a></li>
+    <li><a href="{% url 'core:municipality_list' %}">Municipios</a></li>
+</ul>
+{% endblock %}

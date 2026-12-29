@@ -1,0 +1,35 @@
+
+# Entorno virtual
+venv/
+.venv/
+env/
+
+# Base de datos local
+db.sqlite3
+*.sqlite3
+*.sqlite3-journal
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Django
+staticfiles/
+media/
+
+# Variables de entorno y secretos
+/.env
+.env.*
+!.env.example
+
+# Editores
+.vscode/
+.idea/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+limpiar_bd.py
+core/management/commands/seed_pruebas_tasas.py
